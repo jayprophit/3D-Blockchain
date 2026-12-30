@@ -131,6 +131,27 @@ class BlockNode:
         except ValueError:
             return False
 
+    # ---- archival serialisation (full fidelity, incl. signature) -------
+    def archive(self) -> Dict[str, Any]:
+        return {**self.to_dict(), "signature": self.signature}
+
+    @classmethod
+    def from_archive(cls, d: Dict[str, Any]) -> "BlockNode":
+        return cls(
+            id=str(d["id"]),
+            coordinate=Coordinate(int(d["x"]), str(d["y"]), str(d["z"])),
+            kind=str(d.get("kind", "block")),
+            parents=tuple(d.get("parents", ())),
+            references=tuple(d.get("references", ())),
+            state_root=str(d.get("state_root", EMPTY_ROOT)),
+            tx_root=str(d.get("tx_root", EMPTY_ROOT)),
+            content_root=str(d.get("content_root", EMPTY_ROOT)),
+            timestamp=int(d.get("timestamp", 0)),
+            payload=d.get("payload", {}),
+            proposer=str(d.get("proposer", "")),
+            signature=str(d.get("signature", "")),
+        )
+
     # ---- explorer view ------------------------------------------------
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -161,6 +182,7 @@ class Ledger:
         self.children: Dict[str, List[str]] = {}
         self.by_namespace: Dict[str, List[str]] = {}
         self.by_relation: Dict[Tuple[str, str], List[str]] = {}
+        self._refs_from: Dict[str, List[str]] = {}
 
     # ---- mutation -----------------------------------------------------
     def add(self, node: BlockNode) -> str:
@@ -179,6 +201,8 @@ class Ledger:
         self.nodes[node.id] = node
         for p in node.parents:
             self.children.setdefault(p, []).append(node.id)
+        for r in node.references:
+            self._refs_from.setdefault(r, []).append(node.id)
         self.children.setdefault(node.id, [])
         self.by_namespace.setdefault(node.coordinate.y, []).append(node.id)
         self.by_relation.setdefault((node.coordinate.y, node.coordinate.z), []).append(node.id)
@@ -259,6 +283,96 @@ class Ledger:
                 visited.add(p)
                 queue.append(p)
         return None
+
+    # ---- ordering, finality helpers -----------------------------------
+    def next_x(self) -> int:
+        """Next sequence number for a new node in this ledger."""
+        return max((n.coordinate.x for n in self.nodes.values()), default=-1) + 1
+
+    def height(self, node_id: str) -> int:
+        """Longest parent-chain length from a root to this node (memoised, iterative)."""
+        memo: Dict[str, int] = {}
+
+        def h(nid: str) -> int:
+            if nid in memo:
+                return memo[nid]
+            stack = [nid]
+            while stack:
+                cur = stack[-1]
+                if cur in memo:
+                    stack.pop()
+                    continue
+                pending = [p for p in self.nodes[cur].parents if p not in memo]
+                if pending:
+                    stack.extend(pending)
+                    continue
+                parents = self.nodes[cur].parents
+                memo[cur] = 1 + max((memo[p] for p in parents), default=-1)
+                stack.pop()
+            return memo[nid]
+
+        return h(node_id)
+
+    def tips(self) -> List[str]:
+        """Current leaf nodes (no children): the frontier of the graph."""
+        return sorted((nid for nid, kids in self.children.items() if not kids),
+                      key=lambda i: (self.nodes[i].coordinate.x, i))
+
+    def causal_order(self) -> List[str]:
+        """Deterministic topological order of all nodes.
+
+        Kahn's algorithm; among ready nodes pick the smallest (x, id) so every
+        node ranks after all its parents and references. This is the canonical
+        order used for state replay and indexing.
+        """
+        import heapq
+        indeg: Dict[str, int] = {nid: 0 for nid in self.nodes}
+        for n in self.nodes.values():
+            for p in tuple(n.parents) + tuple(n.references):
+                if p in indeg:
+                    indeg[n.id] += 1
+        ready = [(self.nodes[i].coordinate.x, i) for i, d in indeg.items() if d == 0]
+        heapq.heapify(ready)
+        order: List[str] = []
+        while ready:
+            _x, nid = heapq.heappop(ready)
+            order.append(nid)
+            kids = list(self.children.get(nid, []))
+            # references do not create children, so scan incoming reference edges lazily:
+            # we account for reference in-degree by tracking refs per node once.
+            for k in kids:
+                indeg[k] -= 1
+                if indeg[k] == 0:
+                    heapq.heappush(ready, (self.nodes[k].coordinate.x, k))
+            for r in self._refs_from.get(nid, ()):
+                indeg[r] -= 1
+                if indeg[r] == 0:
+                    heapq.heappush(ready, (self.nodes[r].coordinate.x, r))
+        if len(order) != len(self.nodes):
+            raise LedgerError("cycle detected in ledger graph")
+        return order
+
+    def verify_integrity(self) -> bool:
+        """Re-verify every node, edge invariant and reachability from roots."""
+        for n in self.nodes.values():
+            if not n.verify():
+                return False
+            for p in tuple(n.parents) + tuple(n.references):
+                if p not in self.nodes:
+                    return False
+            for p in n.parents:
+                if self.nodes[p].coordinate.x >= n.coordinate.x:
+                    return False
+        roots = [i for i, n in self.nodes.items() if not n.parents]
+        visited = set()
+        stack = list(roots)
+        while stack:
+            cur = stack.pop()
+            if cur in visited:
+                continue
+            visited.add(cur)
+            stack.extend(self.children.get(cur, []))
+        return visited == set(self.nodes)
 
     # ---- explorer export ----------------------------------------------
     def to_explorer_json(self, limit: int = 400) -> Dict[str, Any]:

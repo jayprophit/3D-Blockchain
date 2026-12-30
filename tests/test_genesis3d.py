@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import unittest
@@ -15,6 +16,8 @@ from genesis3d.economy import (AffiliateProgramme, ConstantProductPool, EconomyE
                                MockBankAdapter, NATIVE_ID, TaxLedger, TokenRegistry)
 from genesis3d import nostr
 from genesis3d import channels
+from genesis3d import identity, services
+from genesis3d.node import GenesisNode
 
 
 class TestAmount(unittest.TestCase):
@@ -423,16 +426,38 @@ class TestInteractionRollup(unittest.TestCase):
         self.sk, _ = new_keypair()
         self.sk2, _ = new_keypair()
 
-    def test_receipt_sign_verify_tamper(self):
+    def test_receipt_sign_verify_domain_separation(self):
         r = channels.sign_receipt(self.sk, "like", "post:abc", nonce=0, timestamp=5)
         self.assertTrue(r.verify())
         self.assertEqual(len(r.id), 64)
+        self.assertIn("domain", r.header())
+        self.assertEqual(r.header()["domain"], channels.DOMAIN)
         bad = channels.Receipt(**{**r.__dict__, "target": "post:zzz"})
         self.assertFalse(bad.verify())
+        # a NIP-01 Nostr event id can never collide with a receipt id (different domain tag)
+        self.assertNotEqual(channels.hash_obj({"actor": r.actor, "action": r.action, "target": r.target,
+                                               "nonce": 0, "timestamp": 5}), r.id)
         with self.assertRaises(channels.ChannelError):
             channels.sign_receipt(self.sk, "teleport", "x", nonce=1)
         with self.assertRaises(channels.ChannelError):
-            channels.sign_receipt(self.sk, "like", "x", nonce=1, trust_bps=20_000)
+            channels.sign_receipt(self.sk, "like", "x" * 300, nonce=1)
+        with self.assertRaises(channels.ChannelError):
+            channels.sign_receipt(self.sk, "like", "x", nonce=-1)
+
+    def test_merkle_inclusion_proofs(self):
+        for n in (1, 2, 3, 4, 5, 8, 13, 21):
+            rcpts = [channels.sign_receipt(self.sk, "like", f"post:{i}", nonce=i) for i in range(n)]
+            root = channels.batch_root(rcpts)
+            self.assertTrue(channels.verify_batch(rcpts, root))
+            for i, r in enumerate(rcpts):
+                proof = channels.inclusion_proof(rcpts, r.id)
+                self.assertTrue(channels.verify_inclusion(r.id, proof, root, n), f"n={n} i={i}")
+                wrong_root = ("0" if root[0] != "0" else "1") + root[1:]
+                self.assertFalse(channels.verify_inclusion(r.id, proof, wrong_root, n))
+            outsider = channels.sign_receipt(self.sk2, "like", "post:zzz", nonce=99)
+            with self.assertRaises(channels.ChannelError):
+                channels.inclusion_proof(rcpts, outsider.id)
+            self.assertFalse(channels.verify_inclusion(outsider.id, [], root, n))
 
     def test_replay_and_nonce_rules(self):
         ru = channels.InteractionRollup()
@@ -449,8 +474,14 @@ class TestInteractionRollup(unittest.TestCase):
         self.assertEqual(len(ru.pending), 3)
         forged = channels.Receipt(**{**r4.__dict__, "nonce": 9})
         self.assertFalse(ru.submit(forged))    # tampered signature
+        self.assertFalse(ru.submit(r5, trust_bps=-1))  # validator verdict is range-checked
+        # bounded pending queue
+        tiny = channels.InteractionRollup(max_pending=1)
+        self.assertTrue(tiny.submit(channels.sign_receipt(self.sk, "like", "a", nonce=0)))
+        with self.assertRaises(channels.ChannelError):
+            tiny.submit(channels.sign_receipt(self.sk, "like", "a", nonce=1))
 
-    def test_anchor_batch_and_rewards(self):
+    def test_anchor_batch_rewards_and_duplicate_locks(self):
         ledger = Ledger()
         lsk, _ = new_keypair()
         genesis = BlockNode.create(Coordinate(0, "genesis", "root"), secret=lsk)
@@ -458,13 +489,14 @@ class TestInteractionRollup(unittest.TestCase):
         rw = InteractionRewards(Amount.parse("100"), actor_cap=Amount.parse("10"))
         ru = channels.InteractionRollup(rewards=rw)
         pk = public_key(self.sk)
-        rcpts = [
-            channels.sign_receipt(self.sk, "like", "post:1", nonce=0),
-            channels.sign_receipt(self.sk, "comment", "post:1", nonce=1),
-            channels.sign_receipt(self.sk, "share", "post:1", nonce=2),
-            channels.sign_receipt(self.sk2, "like", "post:1", nonce=0, trust_bps=5_000),
-        ]
-        self.assertEqual(ru.submit_many(rcpts), 4)
+        a, b, c = (channels.sign_receipt(self.sk, k, "post:1", nonce=i)
+                   for i, k in enumerate(("like", "comment", "share")))
+        d = channels.sign_receipt(self.sk2, "like", "post:1", nonce=0)
+        self.assertTrue(ru.submit(a))
+        self.assertTrue(ru.submit(b))
+        self.assertTrue(ru.submit(c))
+        self.assertTrue(ru.submit(d, trust_bps=5_000))     # validator verdict, not self-declared
+        rcpts = [a, b, c, d]
         node = ru.anchor(ledger, lsk, timestamp=10, parents=(genesis.id,))
         self.assertTrue(node.verify())
         self.assertEqual(node.kind, "interaction-batch")
@@ -475,19 +507,250 @@ class TestInteractionRollup(unittest.TestCase):
         self.assertEqual(node.coordinate.y, "rollup")
         self.assertTrue(channels.verify_batch(rcpts, node.content_root))
         self.assertFalse(channels.verify_batch(rcpts[:2], node.content_root))
-        # rewards: emission 100 GEN; like=1bp, comment=1bp, share=2bp; trust 50% on sk2's like
+        proof = channels.inclusion_proof(rcpts, a.id)
+        self.assertTrue(channels.verify_inclusion(a.id, proof, node.content_root, 4))
+        # rewards: emission 100 GEN; like=1bp, comment=1bp, share=2bp; 50% trust on sk2's like
         self.assertEqual(rw.by_actor[(0, pk.hex())], Amount.parse("0.04").atomic)
         self.assertEqual(rw.by_actor[(0, public_key(self.sk2).hex())], Amount.parse("0.005").atomic)
         self.assertEqual(ru.pending, [])
         self.assertEqual(len(ru.batches), 1)
+        self.assertIn(a.id, ru._anchored)
         with self.assertRaises(channels.ChannelError):
             ru.anchor(ledger, lsk)
+        # cannot re-anchor or re-submit an anchored receipt
+        self.assertFalse(ru.submit(a))
+        # rewards are not re-issued for an anchored batch: re-anchoring a duplicate is refused
+        before = rw.by_actor[(0, pk.hex())]
+        ru.pending = [a]  # simulate a buggy caller trying to force a duplicate
+        with self.assertRaises(channels.ChannelError):
+            ru.anchor(ledger, lsk)
+        self.assertEqual(rw.by_actor[(0, pk.hex())], before)
+        ru.pending = []
         # second batch with continuing nonces
         self.assertTrue(ru.submit(channels.sign_receipt(self.sk, "upload", "file:9", nonce=3)))
         node2 = ru.anchor(ledger, lsk, parents=(node.id,))
         self.assertEqual(node2.coordinate.x, 2)
         self.assertEqual(node2.parents, (node.id,))
         self.assertEqual(len(ledger.namespace("rollup")), 2)
+
+
+class TestGraphOrdering(unittest.TestCase):
+    def test_causal_order_heights_tips_integrity(self):
+        sk, _ = new_keypair()
+        lg = Ledger()
+        g = BlockNode.create(Coordinate(0, "genesis", "root"), secret=sk)
+        lg.add(g)
+        a = BlockNode.create(Coordinate(1, "app", "a"), parents=(g.id,), secret=sk)
+        lg.add(a)
+        b = BlockNode.create(Coordinate(2, "app", "b"), parents=(a.id,), references=(g.id,), secret=sk)
+        lg.add(b)
+        c = BlockNode.create(Coordinate(1, "other", "c"), parents=(g.id,), references=(b.id,), secret=sk)
+        lg.add(c)
+        order = lg.causal_order()
+        self.assertEqual(len(order), 4)
+        self.assertEqual(order[0], g.id)
+        pos = {nid: i for i, nid in enumerate(order)}
+        for n in lg.nodes.values():
+            for p in tuple(n.parents) + tuple(n.references):
+                self.assertLess(pos[p], pos[n.id])
+        self.assertEqual(lg.height(g.id), 0)
+        self.assertEqual(lg.height(a.id), 1)
+        self.assertEqual(lg.height(b.id), 2)
+        self.assertEqual(lg.tips(), sorted([b.id, c.id], key=lambda i: (lg.nodes[i].coordinate.x, i)))
+        self.assertEqual(lg.next_x(), 3)
+        self.assertTrue(lg.verify_integrity())
+        # archive round-trip preserves ids, signatures, payloads
+        restored = Ledger()
+        for n in lg.nodes.values():
+            r = BlockNode.from_archive(json.loads(json.dumps(n.archive())))
+            restored.add(r)
+        self.assertEqual(set(restored.nodes), set(lg.nodes))
+        self.assertTrue(restored.verify_integrity())
+
+    def test_tampered_archive_rejected(self):
+        sk, _ = new_keypair()
+        n = BlockNode.create(Coordinate(0, "genesis", "root"), secret=sk)
+        d = n.archive()
+        d["payload"] = {"evil": True}
+        bad = BlockNode.from_archive(d)
+        self.assertFalse(bad.verify())
+
+
+class TestIdentity(unittest.TestCase):
+    def test_identity_document_rotation_services(self):
+        sk, _ = new_keypair()
+        npub = nostr.schnorr_pubkey(0xB0B).hex()
+        doc = identity.create_identity(sk, nostr_pubkey=npub, timestamp=100,
+                                       services=[identity_service("gateway", "https://gw.example/genesis"),
+                                                 identity_service("nostr-relay", "wss://relay.example")])
+        self.assertTrue(doc.verify())
+        self.assertEqual(doc.did, "did:genesis:" + public_key(sk).hex())
+        self.assertEqual(len(doc.service_endpoints()), 2)
+        with self.assertRaises(identity.IdentityError):
+            identity.create_identity(sk, services=[identity_service("bad", "ftp://nope")])
+        # update without rotating key
+        doc2 = identity.update_identity(doc, sk, add_services=[identity_service("storage", "ipfs://bafy")], timestamp=200)
+        self.assertTrue(doc2.verify())
+        self.assertTrue(identity.verify_rotation(doc, doc2))
+        self.assertEqual(doc2.sequence, 2)
+        self.assertEqual(doc2.previous, doc.id)
+        # rotate to a new key
+        sk_new, _ = new_keypair()
+        with self.assertRaises(identity.IdentityError):
+            identity.update_identity(doc2, sk_new)         # not the controller
+        doc3 = identity.update_identity(doc2, sk, new_secret=sk_new, timestamp=300)
+        self.assertTrue(doc3.verify())
+        self.assertTrue(identity.verify_rotation(doc2, doc3))
+        self.assertEqual(doc3.ed25519, public_key(sk_new).hex())
+        # forged rotation: new key signs but no old-key rotation signature
+        forged = identity.IdentityDocument(**{**doc3.__dict__, "rotation_signature": ""})
+        self.assertTrue(forged.verify())               # self-consistent…
+        self.assertFalse(identity.verify_rotation(doc2, forged))  # …but not a valid rotation
+        # old key can no longer update
+        with self.assertRaises(identity.IdentityError):
+            identity.update_identity(doc3, sk, timestamp=400)
+
+    def test_capability_tokens(self):
+        issuer, _ = new_keypair()
+        grantee, _ = new_keypair()
+        aud = public_key(grantee).hex()
+        tok = identity.issue_capability(issuer, aud, ["site:edit:abc", "pay:<=1000000"],
+                                        not_before=10, expires=20)
+        self.assertTrue(tok.verify(at_time=15))
+        self.assertTrue(tok.allows("site:edit:abc", at_time=15))
+        self.assertFalse(tok.allows("site:delete:abc", at_time=15))
+        self.assertFalse(tok.allows("site:edit:abc", at_time=21))
+        self.assertFalse(tok.allows("site:edit:abc", at_time=5))
+        tampered = identity.CapabilityToken(**{**tok.__dict__, "capabilities": ("site:edit:abc", "admin")})
+        self.assertFalse(tampered.verify(at_time=15))
+        with self.assertRaises(identity.IdentityError):
+            identity.issue_capability(issuer, aud, [], expires=20)
+
+
+def identity_service(kind, endpoint):
+    return {"type": kind, "endpoint": endpoint}
+
+
+class TestServicesAndAgentBridge(unittest.TestCase):
+    def test_publish_discover_and_contracts(self):
+        sk, _ = new_keypair()
+        lsk, _ = new_keypair()
+        lg = Ledger()
+        g = BlockNode.create(Coordinate(0, "genesis", "root"), secret=lsk)
+        lg.add(g)
+        d = services.make_service(sk, "agent-bridge", "1.0.0", ["execute", "capabilities"],
+                                  {"bridge": "genesis://services/agent-bridge", "http": "https://bridge.example"},
+                                  [{"method": "execute", "input": hash_obj({"tool": "string"}),
+                                    "output": hash_obj({"receipt": "object"})}], timestamp=1)
+        self.assertTrue(d.verify())
+        node = services.publish_service(lg, sk, d, timestamp=2)
+        self.assertTrue(node.verify())
+        self.assertEqual(node.kind, "service")
+        self.assertEqual(node.coordinate.y, "services")
+        self.assertEqual(node.content_root, d.id)
+        # a different key cannot publish this descriptor
+        with self.assertRaises(services.ServiceError):
+            services.publish_service(lg, lsk, d)
+        # newer version
+        d2 = services.make_service(sk, "agent-bridge", "1.1.0", ["execute"], {"bridge": "genesis://services/agent-bridge"}, timestamp=5)
+        services.publish_service(lg, sk, d2, timestamp=6)
+        reg = services.ServiceRegistry()
+        self.assertEqual(reg.index_ledger(lg), 2)
+        latest = reg.get("agent-bridge")
+        self.assertEqual(latest.version, "1.1.0")
+        self.assertEqual({x.version for x in reg.find("execute")}, {"1.0.0", "1.1.0"})
+        self.assertTrue(reg.has_contract(reg.services()[0], "execute") or reg.has_contract(d, "execute"))
+        self.assertEqual(reg.find("capabilities")[0].version, "1.0.0")
+
+    def test_agent_bridge_adapter_receipts(self):
+        sk, _ = new_keypair()
+        bridge = services.LocalAgentBridgeAdapter(sk, timestamp=42)
+        r = bridge.receipt("task-1", "sum", {"numbers": [1, 2, 3, 4]})
+        self.assertTrue(r.verify())
+        self.assertTrue(r.ok)
+        self.assertEqual(r.result, {"sum": 10})
+        bad = services.ExecutionReceipt(**{**r.__dict__, "result": {"sum": 11}})
+        self.assertFalse(bad.verify())
+        r2 = bridge.receipt("task-2", "nope", {})
+        self.assertFalse(r2.ok)
+        self.assertIn("error", r2.result)
+        self.assertTrue(r2.verify())
+        self.assertEqual(bridge.receipt("task-3", "hash", {"value": {"a": 1}}).result["hash"], hash_obj({"a": 1}))
+
+
+class TestNodePersistenceAndIntegration(unittest.TestCase):
+    def _populate(self, node):
+        node.bootstrap(payload={"protocol": "genesis-3d", "purpose": "integration-test"}, timestamp=1)
+        site = node.register_site("Acme", domain="acme.test", timestamp=2,
+                                  manifest={"modules": {"social": True, "shop": False}})
+        node.publish_page(site.site_id, "/", "Home", "<h1>Acme</h1>", timestamp=3)
+        node.publish_page(site.site_id, "/", "Home v2", "<h1>Acme 2</h1>", timestamp=4)
+        node.publish_page(site.site_id, "/about", "About", "<p>About</p>", timestamp=5)
+        node.mint_test_tokens(amount="500")
+        ev = nostr.sign_event(0xABCDEF, 4, nostr.KIND_NOTE, [["t", "genesis3d"]], "hello from node")
+        node.anchor_nostr([ev], relays=["wss://relay.example"], timestamp=6)
+        node.publish_service("agent-bridge", "1.0.0", ["execute"],
+                             {"bridge": "genesis://services/agent-bridge"}, timestamp=7)
+        sk_user, _ = new_keypair()
+        rcpts = [channels.sign_receipt(sk_user, "like", "post:1", nonce=0),
+                 channels.sign_receipt(sk_user, "share", "post:1", nonce=1)]
+        self.assertEqual(node.submit_receipts(rcpts), 2)
+        return site, sk_user, rcpts, ev
+
+    def test_end_to_end_snapshot(self):
+        node = GenesisNode()
+        site, sk_user, rcpts, ev = self._populate(node)
+        batch = node.anchor_interactions(timestamp=8)
+        self.assertTrue(batch.verify())
+        st = node.status()
+        self.assertTrue(st["integrity"])
+        self.assertEqual(st["sites"], 1)
+        self.assertEqual(st["revisions"], 3)
+        self.assertEqual(st["anchored_batches"], 1)
+        self.assertEqual(st["services"], 1)
+        self.assertEqual(st["content_blobs"], 4)   # two home versions + about + shared metadata blob
+        snap = node.explorer_snapshot()
+        self.assertEqual(len(snap["sites"]), 1)
+        self.assertEqual(len(snap["graph"]["nodes"]), st["nodes"])
+        self.assertTrue(snap["identity"]["did"].startswith("did:genesis:"))
+        self.assertEqual(snap["tokens"][0]["supply"], "500")
+        self.assertEqual(node.sites.page_content(site.site_id, "/"), b"<h1>Acme 2</h1>")
+        self.assertTrue(node.sites.verify_history(site.site_id, "/"))
+
+    def test_persistence_and_restart_recovery(self):
+        node = GenesisNode()
+        site, sk_user, rcpts, ev = self._populate(node)
+        node.anchor_interactions(timestamp=8)
+        # queue one more receipt that is NOT anchored before the "crash"
+        pending = channels.sign_receipt(sk_user, "comment", "post:1", nonce=2)
+        self.assertTrue(node.rollup.submit(pending, trust_bps=8_000))
+        state = node.to_state()
+        restored = GenesisNode.from_state(json.loads(json.dumps(state)))
+        self.assertEqual(restored.status(), node.status())
+        self.assertTrue(restored.ledger.verify_integrity())
+        self.assertEqual(restored.ledger.tips(), node.ledger.tips())
+        self.assertEqual(restored.ledger.causal_order(), node.ledger.causal_order())
+        self.assertEqual(restored.sites.page_content(site.site_id, "/"), b"<h1>Acme 2</h1>")
+        self.assertEqual(restored.tokens.balance(NATIVE_ID, restored.operator), Amount.parse("500"))
+        self.assertEqual(restored.identity.to_dict(), node.identity.to_dict())
+        self.assertEqual(len(restored.rollup.pending), 1)
+        self.assertEqual(restored.rollup.pending[0].id, pending.id)
+        # replay the already-anchored receipts after restart -> rejected
+        self.assertEqual(restored.submit_receipts(rcpts), 0)
+        # the pending receipt survives and can be anchored after restart
+        node2 = restored.anchor_interactions(timestamp=9)
+        self.assertTrue(node2.verify())
+        self.assertEqual(len(restored.rollup.batches), 2)   # batches list survived + new one
+        self.assertEqual(restored.ledger.next_x(), node.ledger.next_x() + 1)
+        # file round-trip (atomic save/load)
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "state.json")
+            node.save(path)
+            self.assertFalse(os.path.exists(path + ".tmp"))
+            loaded = GenesisNode.load(path)
+            self.assertEqual(loaded.status()["nodes"], node.status()["nodes"])
+            self.assertEqual(loaded.to_state(), node.to_state())
 
 
 if __name__ == "__main__":

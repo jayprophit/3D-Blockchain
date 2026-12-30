@@ -199,7 +199,7 @@ class SiteRegistry:
         parent = self.anchors.get(site_id)
         parents = (parent,) if parent else ()
         node = BlockNode.create(
-            Coordinate(self._seq, site_id, f"page:{rev.route}"),
+            Coordinate(self.ledger.next_x(), site_id, f"page:{rev.route}"),
             kind="page-revision",
             parents=parents,
             content_root=rev.content_cid,

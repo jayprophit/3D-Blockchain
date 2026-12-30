@@ -1,0 +1,53 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    name: qualify (${{ matrix.os }}, py${{ matrix.python-version }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ["3.11", "3.12", "3.13"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Qualification run (tests + dependency/licence/artifact gates)
+        run: python tools/ci_report.py --out evidence/ci-report-${{ matrix.os }}-py${{ matrix.python-version }}.json
+
+      - name: Upload evidence manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-report-${{ matrix.os }}-py${{ matrix.python-version }}
+          path: evidence/ci-report-*.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  summary:
+    name: qualification summary
+    needs: qualify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Regression preview (fast, Linux only, no third-party services)
+        run: |
+          python -c "import genesis3d; print('genesis3d', genesis3d.__version__, 'import OK')"
+          python tools/sample_graph.py > /dev/null
+          echo "sample explorer graph regenerates OK"

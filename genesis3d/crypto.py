@@ -9,6 +9,7 @@ constant-time. Production nodes must use a vetted native library.
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import secrets
@@ -123,8 +124,9 @@ def _clamped_secret(seed: bytes) -> int:
     return a
 
 
+@functools.lru_cache(maxsize=512)
 def public_key(seed: bytes) -> bytes:
-    """Derive the 32-byte Ed25519 public key from a 32-byte seed."""
+    """Derive the 32-byte Ed25519 public key from a 32-byte seed (cached)."""
     return _encodepoint(_scalarmult(_B, _clamped_secret(seed)))
 
 
