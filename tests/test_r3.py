@@ -222,6 +222,73 @@ class TestRecursiveManifests(unittest.TestCase):
             recursive.resolve_tree(loop, {loop_id: loop})
 
 
+    def test_manifest_rejects_malformed_typed_fields_and_duplicate_paths(self):
+        sk, _ = new_keypair()
+        comp = {"path": "index.html", "kind": "file", "content_cid": hash_obj("page")}
+        for fields in ({"content_cid": "z" * 64}, {"path": " "}, {"kind": ""}, {"version": 1}):
+            with self.subTest(fields=fields), self.assertRaises(recursive.ManifestError):
+                recursive.build_manifest(sk, "domain", [{**comp, **fields}])
+        for kw in ({"version": True}, {"version": 2}, {"parent": "a" * 64}, {"timestamp": -1}):
+            with self.subTest(kw=kw), self.assertRaises(recursive.ManifestError):
+                recursive.build_manifest(sk, "domain", [comp], **kw)
+        with self.assertRaises(recursive.ManifestError):
+            recursive.build_manifest(sk, "domain", [comp, comp])
+        m = recursive.build_manifest(sk, "domain", [comp])
+        for fields in ({"version": "1"}, {"domain": "other"}, {"id": "a" * 64}):
+            with self.subTest(fields=fields), self.assertRaises(recursive.ManifestError):
+                recursive.Manifest.from_dict({**m.to_dict(), **fields})
+
+    def test_resolution_verifies_child_identity_signature_and_missing_state(self):
+        sk, _ = new_keypair()
+        child = recursive.build_manifest(sk, "child", [{"path": "a", "kind": "file", "content_cid": hash_obj("a")}])
+        other = recursive.build_manifest(sk, "other", [{"path": "a", "kind": "file", "content_cid": hash_obj("b")}])
+        root = recursive.build_manifest(sk, "root", [{"path": "sub", "kind": "manifest", "content_cid": child.id}])
+        self.assertTrue(recursive.resolve_tree(root, {})["components"][0]["missing"])
+        with self.assertRaisesRegex(recursive.ManifestError, "content id"):
+            recursive.resolve_tree(root, {child.id: other})
+        invalid = recursive.Manifest(**{**child.__dict__, "signature": "0" * 128})
+        with self.assertRaisesRegex(recursive.ManifestError, "signature"):
+            recursive.resolve_tree(root, {child.id: invalid})
+        self.assertEqual(recursive.resolve_tree(root, {child.id: child})["components"][0]["manifest"]["id"], child.id)
+
+    def test_resolution_bounds_total_shared_component_expansion(self):
+        from unittest.mock import patch
+        sk, _ = new_keypair()
+        child = recursive.build_manifest(sk, "child", [{"path": "a", "kind": "file", "content_cid": hash_obj("a")}])
+        root = recursive.build_manifest(sk, "root", [{"path": p, "kind": "manifest", "content_cid": child.id} for p in ("one", "two")])
+        with patch.object(recursive, "MAX_RESOLVED_COMPONENTS", 3):
+            with self.assertRaisesRegex(recursive.ManifestError, "component limit"):
+                recursive.resolve_tree(root, {child.id: child})
+        with patch.object(recursive, "MAX_RESOLVED_COMPONENTS", 4):
+            self.assertEqual(len(recursive.resolve_tree(root, {child.id: child})["components"]), 2)
+
+    def test_rebuild_continues_after_malformed_record_and_requires_exact_binding(self):
+        sk, _ = new_keypair()
+        other, _ = new_keypair()
+        lg = Ledger()
+        c = [{"path": "a", "kind": "file", "content_cid": hash_obj("a")}]
+        good = recursive.build_manifest(sk, "good", c)
+        m = recursive.build_manifest(sk, "orphan", c, version=2, parent=hash_obj("not committed"))
+        def anchor(manifest, signer, **overrides):
+            payload = overrides.pop("payload", manifest.to_dict())
+            y = overrides.pop("y", f"domain:{manifest.name}")
+            z = overrides.pop("z", f"root:v{manifest.version}")
+            lg.add(BlockNode.create(Coordinate(lg.next_x(), y, z), kind="domain-root", content_root=manifest.id,
+                                    payload={"manifest": payload}, secret=signer))
+        anchor(good, sk, payload={**good.to_dict(), "version": "invalid"})
+        anchor(good, other)
+        anchor(good, sk, y="domain:wrong")
+        anchor(m, sk)
+        self.assertEqual(recursive.manifests_from_ledger(lg), {})
+        recursive.commit_manifest(lg, sk, good)
+        self.assertEqual(set(recursive.manifests_from_ledger(lg)), {good.id})
+        rev = recursive.update_manifest(sk, good, c)
+        recursive.commit_manifest(lg, sk, rev)
+        self.assertEqual(set(recursive.manifests_from_ledger(lg)), {good.id, rev.id})
+        with self.assertRaisesRegex(recursive.ManifestError, "committed previous version"):
+            recursive.commit_manifest(lg, sk, m)
+
+
 class TestForkChoice(unittest.TestCase):
     def test_head_selection_equivocation_and_finality(self):
         sk, _ = new_keypair()

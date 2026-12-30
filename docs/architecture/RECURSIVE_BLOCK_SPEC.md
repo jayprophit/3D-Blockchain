@@ -24,17 +24,18 @@ Domain root (ledger node, kind="domain-root", y="domain:<name>", z="root:v<N>")
   `chunk`, `service`, `manifest`, …). `content_cid` is a 64-hex content id — or, when `kind == "manifest"`,
   the id of a child manifest.
 - **Validation (`Manifest.verify`)**: non-empty name, ≥1 component, ≤512 components, unique paths,
-  paths sorted (canonical form), all CIDs 64 hex, owner signature valid.
+  paths sorted (canonical form), non-empty typed component fields, all CIDs canonical lowercase 64 hex, owner signature valid.
+  Version 1 has no parent; later versions require a committed previous version of the same domain and owner.
 - **Versions**: updates use `update_manifest(owner_secret, prev, components)` → `version+1`,
   `parent = prev.id`; anchored as a new node in the same domain namespace. Historical nodes are never modified.
 - **Recursion**: `resolve_tree(manifest, manifests_by_id)` expands nested `manifest` components to a tree;
-  depth capped at 16; **cyclic references are rejected**; missing children are flagged `missing: true`.
+  depth capped at 16, total expansion capped at 4096 component occurrences (including repeated shared children); **cycles and mismatched/invalid child manifests are rejected**; missing children are flagged `missing: true`.
 - **Shared building blocks**: the same `content_cid` referenced by several manifests is detected by
   `shared_components(manifests)` → dedup/provenance signal (the bytes exist once in content-addressed storage).
 - **Commit**: `commit_manifest(ledger, owner_secret, manifest)` writes a signed `domain-root` node;
   only the owner key may commit.
 - **Rebuild**: `manifests_from_ledger(ledger[, namespace])` reconstructs every committed manifest
-  (re-verifies signature and that `manifest.id == node.content_root`).
+  (re-verifies node and manifest signatures, exact content root, proposer/owner, domain and version coordinates and parent continuity). Malformed records are skipped, not allowed to hide later valid records. This is local prototype validation, not distributed agreement or global domain-name ownership.
 
 ## 2. Scales supported by the same schema
 
@@ -50,7 +51,7 @@ Domain root (ledger node, kind="domain-root", y="domain:<name>", z="root:v<N>")
 | Addressing system | Use here |
 |---|---|
 | Genesis domain manifest | `domain:<name>` namespace + `content_root` = manifest id |
-| Content identifiers | `content_cid` (SHA-256 CID; IPFS/IPLD CIDs can be stored as the cid string) |
+| Content identifiers | `content_cid` (SHA-256 hash in canonical lowercase 64-hex form; non-hex IPFS/IPLD CIDs require a future mapping adapter) |
 | DNS / DNSSEC | alias in `sites.Site` (`domain`); DNSLink/HTTPS gateway mapping outstanding |
 | W3C DID | `identity.py` (`did:genesis:<pubkey>`) |
 | Nostr pubkey | `IdentityDocument.nostr_pubkey`; `kind 30078` release announcements |
