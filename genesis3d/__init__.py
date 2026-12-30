@@ -6,11 +6,11 @@ from .crypto import canonical_json, hash_obj, new_keypair, public_key, sha256, s
 from .graph import BlockNode, Coordinate, Ledger
 from .sites import SiteRegistry, PageRevision
 from .storage import ContentStore
-from . import consensus, economy
+from . import consensus, economy, nostr
 
 __all__ = [
     "Amount", "UNIT", "DECIMALS", "canonical_json", "hash_obj", "new_keypair", "public_key",
     "sha256", "sign", "verify", "BlockNode", "Coordinate", "Ledger", "SiteRegistry",
-    "PageRevision", "ContentStore", "consensus", "economy",
+    "PageRevision", "ContentStore", "consensus", "economy", "nostr",
 ]
 __version__ = "0.1.0"

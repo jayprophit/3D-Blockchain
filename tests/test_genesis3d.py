@@ -13,6 +13,7 @@ from genesis3d.consensus import (ConsensusError, DelegatedProofOfStake, ProofOfA
                                  ProofOfContribution, ProofOfHistory, ProofOfWorkLite, ProofOfStake)
 from genesis3d.economy import (AffiliateProgramme, ConstantProductPool, EconomyError, InteractionRewards,
                                MockBankAdapter, NATIVE_ID, TaxLedger, TokenRegistry)
+from genesis3d import nostr
 
 
 class TestAmount(unittest.TestCase):
@@ -367,6 +368,53 @@ class TestEconomy(unittest.TestCase):
         self.assertEqual(tax.realised_gain_minor("2024"), 100)
         with self.assertRaises(EconomyError):
             tax.dispose("GEN", Amount.parse("2"), proceeds_minor=1)
+
+
+class TestNostrBridge(unittest.TestCase):
+    def test_bip340_vector0(self):
+        sk = 3
+        pk = nostr.schnorr_pubkey(sk).hex().upper()
+        self.assertEqual(pk, "F9308A019258C31049344F85F89D5229B531C845836F99B08601F113BCE036F9")
+        sig = nostr.schnorr_sign(sk, bytes(32), bytes(32)).hex().upper()
+        self.assertEqual(sig, "E907831F80848D1069A5371B402410364BDF1C5F8307B0084C55F1CE2DCA8215"
+                              "25F66A4A85EA8B71E482A74F382D2CE5EBEEE8FDB2172F477DF4900D310536C0")
+        self.assertTrue(nostr.schnorr_verify(bytes.fromhex(pk), bytes(32), bytes.fromhex(sig)))
+        self.assertFalse(nostr.schnorr_verify(bytes.fromhex(pk), b"\x01" * 32, bytes.fromhex(sig)))
+
+    def test_events_sign_verify_tamper(self):
+        ev = nostr.sign_event(0xC0FFEE, 1_760_000_000, nostr.KIND_NOTE, [["t", "genesis3d"]], "hello nostr")
+        self.assertTrue(nostr.verify_event(ev))
+        self.assertEqual(len(ev["id"]), 64)
+        self.assertEqual(len(ev["sig"]), 128)
+        self.assertEqual(ev["kind"], 1)
+        bad = dict(ev, content="hello nostr!")
+        self.assertFalse(nostr.verify_event(bad))
+        bad2 = dict(ev, sig=("00" if not ev["sig"].startswith("00") else "11") + ev["sig"][2:])
+        self.assertFalse(nostr.verify_event(bad2))
+        self.assertFalse(nostr.verify_event({"id": "nope"}))
+
+    def test_anchor_events_into_ledger(self):
+        sk_ledger = os.urandom(32).hex()
+        from genesis3d.crypto import new_keypair
+        lsk, _ = new_keypair()
+        notes = [nostr.sign_event(0xA11CE, 1_760_000_000 + i, nostr.KIND_NOTE, [], f"note {i}") for i in range(5)]
+        ledger = Ledger()
+        root_prev = BlockNode.create(Coordinate(0, "genesis", "root"), secret=lsk)
+        ledger.add(root_prev)
+        node = nostr.anchor_events(ledger, notes, secret=lsk, coordinate=Coordinate(1, "nostr", "relay:demo"),
+                                   relays=["wss://relay.example"], timestamp=1_760_000_100, parents=(root_prev.id,))
+        self.assertTrue(node.verify())
+        self.assertEqual(node.content_root, nostr.anchor_root(notes))
+        self.assertEqual(node.payload["count"], 5)
+        self.assertEqual(node.payload["nostr_anchor"], node.content_root)
+        self.assertTrue(nostr.verify_against_anchor(notes, node.content_root))
+        self.assertFalse(nostr.verify_against_anchor(notes[:-1], node.content_root))
+        self.assertEqual([n.id for n in ledger.namespace("nostr")], [node.id])
+        with self.assertRaises(ValueError):
+            nostr.anchor_events(ledger, [dict(notes[0], content="forged")], secret=lsk,
+                                coordinate=Coordinate(2, "nostr", "relay:demo"))
+        with self.assertRaises(ValueError):
+            nostr.anchor_events(ledger, [], secret=lsk, coordinate=Coordinate(3, "nostr", "relay:demo"))
 
 
 if __name__ == "__main__":
