@@ -39,6 +39,10 @@ GATES = [
     "artifact_integrity",
     "explorer_functionality",
     "cross_platform_api",
+    "state_integrity",
+    "typed_edges",
+    "recursive_manifests",
+    "p2p_sync",
 ]
 
 
@@ -134,12 +138,19 @@ def check_artifacts() -> dict:
         "genesis3d/amount.py", "genesis3d/crypto.py", "genesis3d/graph.py", "genesis3d/storage.py",
         "genesis3d/sites.py", "genesis3d/consensus.py", "genesis3d/economy.py", "genesis3d/nostr.py",
         "genesis3d/channels.py", "genesis3d/identity.py", "genesis3d/services.py", "genesis3d/node.py",
-        "tests/test_genesis3d.py", "explorer/index.html",
+        "genesis3d/merkle.py", "genesis3d/tx.py", "genesis3d/edges.py", "genesis3d/recursive.py",
+        "genesis3d/finality.py", "genesis3d/p2p.py",
+        "tests/test_genesis3d.py", "tests/test_r3.py", "explorer/index.html",
         "docs/architecture/3D_Blockchain_Design_Overview.md",
         "docs/specifications/GENESIS_MASTER_SPEC.md",
         "docs/research/INTERNET_CENTRALISED_VS_DECENTRALISED.md",
         "docs/research/BLOCKCHAIN_AND_NOSTR.md",
         "docs/research/FULL_STACK_CATALOGUE.md",
+        "docs/architecture/MULTIDIMENSIONAL_LEDGER_SPEC.md",
+        "docs/architecture/LAYER_MODEL_24.md",
+        "docs/architecture/3DPLUS_MYCELIUM_SPEC.md",
+        "docs/architecture/RECURSIVE_BLOCK_SPEC.md",
+        "docs/architecture/LAYER_MODEL_48.md",
         ".github/workflows/ci.yml",
     ]
     missing = [p for p in expected if not os.path.exists(os.path.join(ROOT, p))]
@@ -175,9 +186,9 @@ def check_cross_platform_api() -> dict:
     """Import every module and exercise the public API without OS-specific calls."""
     try:
         import genesis3d  # noqa: F401
-        from genesis3d import amount, channels, consensus, crypto, economy, graph, identity, nostr, services, sites, storage, node  # noqa: F401
+        from genesis3d import amount, channels, consensus, crypto, economy, graph, identity, nostr, services, sites, storage, node, edges, finality, merkle, p2p, recursive, tx  # noqa: F401
         mods = ["amount", "channels", "consensus", "crypto", "economy", "graph", "identity", "nostr",
-                "services", "sites", "storage", "node"]
+                "services", "sites", "storage", "node", "edges", "finality", "merkle", "p2p", "recursive", "tx"]
         missing = [m for m in mods if not hasattr(genesis3d, m)]
         return {"passed": not missing, "missing_exports": missing, "python": platform.python_version(),
                 "platform": platform.system()}
@@ -196,6 +207,10 @@ def gate_map(results: dict) -> dict:
         "consensus_invariants": group("TestConsensus") and group("TestGraph"),
         "ledger_persistence": group("TestNodePersistenceAndIntegration"),
         "restart_recovery": group("test_persistence_and_restart_recovery"),
+        "state_integrity": group("TestTransactions") and group("TestMerkle"),
+        "typed_edges": group("TestTypedMultigraphEdges"),
+        "recursive_manifests": group("TestRecursiveManifests"),
+        "p2p_sync": group("TestP2PSync"),
     }
 
 
@@ -227,7 +242,7 @@ def main() -> int:
     art = check_artifacts()
     exp = check_explorer()
     xp = check_cross_platform_api()
-    gm = gate_map(tests) if not args.skip_tests else {k: None for k in ("cryptographic_correctness", "consensus_invariants", "ledger_persistence", "restart_recovery")}
+    gm = gate_map(tests) if not args.skip_tests else {k: None for k in ("cryptographic_correctness", "consensus_invariants", "ledger_persistence", "restart_recovery", "state_integrity", "typed_edges", "recursive_manifests", "p2p_sync")}
 
     gates = {
         "unit_tests": (tests["failed"] == 0) if not args.skip_tests else None,
@@ -240,6 +255,10 @@ def main() -> int:
         "artifact_integrity": art["passed"],
         "explorer_functionality": exp["passed"],
         "cross_platform_api": xp["passed"],
+        "state_integrity": gm["state_integrity"],
+        "typed_edges": gm["typed_edges"],
+        "recursive_manifests": gm["recursive_manifests"],
+        "p2p_sync": gm["p2p_sync"],
     }
     failed_gates = [k for k, v in gates.items() if v is False]
 
@@ -268,6 +287,10 @@ def main() -> int:
             "licence_checks": "LICENSE MIT + CDN component; advisory only",
             "cross_platform_compatibility": "import/API smoke on Python 3.11-3.13, ubuntu/macos/windows in workflow",
             "api_and_explorer_functionality": "explorer embedded graph JSON parses & links resolve",
+            "state_integrity": "signed tx envelopes, network binding, nonce/atomicity, Merkle state root + inclusion proofs, deterministic replay",
+            "typed_edges": "3D+ typed multidigraph edge records: parallel pipelines, unlimited degree, revocation/versioning, anchoring",
+            "recursive_manifests": "recursive domain manifests: nested manifests, versioning, shared components, cycle rejection",
+            "p2p_sync": "authenticated peer messages, 3-node sync, partition/heal recovery, forged-message rejection",
         },
         "evidence": {"files": manifest, "count": len(manifest)},
         "advisory": [
