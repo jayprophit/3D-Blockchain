@@ -31,6 +31,7 @@ tested, not a production node.
 | `docs/architecture/3D_Blockchain_Design_Overview.md` | Chapters 7–9 from the feed (multi-dimensional chain logic, universal coin economy, multi-proof consensus, blockchain-backed websites, app ecosystem, communication layer) + implementation notes |
 | `docs/specifications/GENESIS_MASTER_SPEC.md` | The full handoff (73 sections) distilled into a requirements specification with status classification and delivery phases |
 | `docs/ROADMAP.md` | Phase 0–18 plan from the handoff |
+| `docs/research/INTERNET_CENTRALISED_VS_DECENTRALISED.md` | Deep dive: where the internet is centralised per layer, the decentralised toolbox, what can be embedded on-chain (and what shouldn't), orDOS-style web-desktop case study, rules for Genesis |
 | `AGENTS.md` | Instructions for Codex / coding agents operating on this repo (handoff §58–59) |
 | `genesis3d/amount.py` | Deterministic money: `Amount` in integer atomic units, 18 decimals |
 | `genesis3d/crypto.py` | Pure-Python Ed25519 signatures + canonical JSON + SHA-256 helpers |
