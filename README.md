@@ -1,0 +1,78 @@
+# GENESIS — 3D Blockchain
+
+> A multidimensional **X / Y / Z** distributed ledger, **websites-as-blockchain-addresses** web layer,
+> and application infrastructure — plus an economy layer (tokens, DEX, staking, rewards, fiat adapters).
+
+This repository is built from the ChatGPT design feed **"3D Blockchain Development Proposal"**
+(Chapters 7–9) and its companion **ChatGPT Conversation Inheritance Handoff** (73 sections),
+with the feed's later architectural corrections applied:
+
+- **XYZ is a graph, not just three coordinate columns.** A block/node carries `x` (sequence),
+  `y` (namespace / application / domain) and `z` (relationship / branch / shard), plus explicit
+  `parents`, `children` and `references` edges. The 3D picture is a *view*; the ledger is an
+  authenticated DAG.
+- **Content lives off-consensus.** Consensus blocks carry hashes and state, never videos, images or
+  whole websites (content-addressed storage carries the bulk).
+- **No floating point money.** All balances are integer `Amount` values in atomic units (18 decimals).
+- **One consensus interface, many engines.** PoS / DPoS / PoA / PoC / PoH / PoW-lite plug in behind a
+  common `ConsensusEngine`; they are not all run at once.
+- **Fiat is an adapter, not magic.** Fiat enters through explicit settlement adapters.
+- **Referrals are tied to real sales** (affiliate revenue sharing), not recruitment pyramids.
+- **Production vs. prototype vs. research** is stated explicitly everywhere.
+
+Status of this repository: **prototype / specification stage** (feed §55–60, §69). The Python package
+is a clean-room implementation of the feed's early prototypes with the corrections above so it can be
+tested, not a production node.
+
+## Repository map
+
+| Path | What it is |
+|------|------------|
+| `docs/architecture/3D_Blockchain_Design_Overview.md` | Chapters 7–9 from the feed (multi-dimensional chain logic, universal coin economy, multi-proof consensus, blockchain-backed websites, app ecosystem, communication layer) + implementation notes |
+| `docs/specifications/GENESIS_MASTER_SPEC.md` | The full handoff (73 sections) distilled into a requirements specification with status classification and delivery phases |
+| `docs/ROADMAP.md` | Phase 0–18 plan from the handoff |
+| `AGENTS.md` | Instructions for Codex / coding agents operating on this repo (handoff §58–59) |
+| `genesis3d/amount.py` | Deterministic money: `Amount` in integer atomic units, 18 decimals |
+| `genesis3d/crypto.py` | Pure-Python Ed25519 signatures + canonical JSON + SHA-256 helpers |
+| `genesis3d/graph.py` | `Coordinate`, `BlockNode`, authenticated-DAG `Ledger` (add, ancestry, queries) |
+| `genesis3d/sites.py` | Websites as addresses: `SiteRegistry`, pages as revisions, ownership transfers |
+| `genesis3d/storage.py` | Content-addressed storage (`ContentStore`) + content roots |
+| `genesis3d/consensus.py` | `ConsensusEngine` interface + PoS, DPoS, PoA, PoC, PoH, PoW-lite |
+| `genesis3d/economy.py` | Native token, token factory, constant-product AMM, staking/delegation, interaction rewards with anti-fraud caps, affiliate revenue share, fiat adapters, capital-gains lots |
+| `tests/test_genesis3d.py` | unittest suite (`python3 -m unittest discover -s tests`) |
+| `explorer/index.html` | 3D graph explorer (Three.js): the "spider diagram" — X sequence, Y namespace, Z relation |
+
+## Quick start
+
+```sh
+python3 -m unittest discover -s tests -v
+```
+
+```python
+from genesis3d.graph import Ledger, Coordinate, BlockNode
+from genesis3d.crypto import new_keypair
+from genesis3d.amount import Amount
+
+sk, pk = new_keypair()
+ledger = Ledger()
+b0 = BlockNode.create(Coordinate(0, "genesis", "root"), payload={"hello": "3d"}, proposer=pk, secret=sk)
+ledger.add(b0)
+print(Amount.parse("1.5").atomic)   # 1500000000000000000
+```
+
+Open `explorer/index.html` in any browser to see a sample XYZ graph rendered in 3D.
+
+## Design statement (handoff §72)
+
+Genesis's 3D blockchain aims to be a multidimensional distributed ledger and application
+infrastructure where a website has a persistent cryptographic identity; its pages, apps, content and
+revisions are verifiable blockchain state; users own identities, content and assets; developers build
+websites, dApps and communication systems on one infrastructure; participants earn rewards for
+legitimate contribution; validators/stakers secure the network; users create tokens; assets trade
+through native DEX/DeFi; and everything interoperates with Web2, Web3 and fiat — with the
+relationships between transactions, applications, websites and state represented as an **X/Y/Z graph**
+rather than a linear chain.
+
+## License
+
+MIT

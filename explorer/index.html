@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Genesis 3D Blockchain Explorer</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #05070f; color: #dbe7ff;
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  #c { position: fixed; inset: 0; display: block; touch-action: none; }
+  .panel { position: fixed; background: rgba(12, 18, 36, .82); backdrop-filter: blur(8px);
+    border: 1px solid rgba(120, 160, 255, .25); border-radius: 12px; padding: 10px 12px; }
+  #hud { top: 10px; left: 10px; max-width: min(320px, 70vw); }
+  #hud h1 { font-size: 14px; margin: 0 0 4px; letter-spacing: .04em; color: #8fd3ff; }
+  #hud p { margin: 0 0 6px; opacity: .75; font-size: 11.5px; }
+  #filters { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; }
+  #filters label { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; cursor: pointer; }
+  #filters input { accent-color: #4ea8ff; }
+  #info { bottom: 10px; left: 10px; max-width: min(360px, 86vw); display: none; }
+  #info b { color: #8fd3ff; }
+  #info pre { margin: 6px 0 0; white-space: pre-wrap; word-break: break-all; font-size: 11px; color: #a9bbdd; }
+  #hint { bottom: 10px; right: 10px; font-size: 11px; opacity: .7; }
+  .swatch { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" class="panel">
+  <h1>GENESIS · 3D BLOCKCHAIN EXPLORER</h1>
+  <p>X = sequence · Y = namespace · Z = relation. Drag to orbit, pinch/wheel to zoom, tap a node.</p>
+  <div id="filters"></div>
+</div>
+
+<div id="info" class="panel"></div>
+<div id="hint" class="panel">auto-rotate: <span id="rot">on</span> · double-tap to toggle</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const GRAPH = {
+ "nodes": [
+  {
+   "id": "024a0a5273a2",
+   "full": "024a0a5273a21cfc5b8cb36475d107125e5a216e5a557647c80d5fe55f07bd9f",
+   "x": 0,
+   "y": "genesis",
+   "z": "root",
+   "kind": "genesis",
+   "payload": {
+    "note": "genesis block of the 3D blockchain"
+   }
+  },
+  {
+   "id": "2865ec36a35a",
+   "full": "2865ec36a35a6b06cad018fae11109e646c5715e34ea6605b8e9246cb9dd372b",
+   "x": 1,
+   "y": "social",
+   "z": "feed",
+   "kind": "social",
+   "payload": {
+    "step": 0,
+    "chain": "social"
+   }
+  },
+  {
+   "id": "97cfcf8930a5",
+   "full": "97cfcf8930a503eaafc1f4386ce31da06df43d2679a0dfe27fe681c043c11cbc",
+   "x": 2,
+   "y": "social",
+   "z": "feed",
+   "kind": "social",
+   "payload": {
+    "step": 1,
+    "chain": "social"
+   }
+  },
+  {
+   "id": "4c60a7adb0e2",
+   "full": "4c60a7adb0e25e6fe1a7b5e9ab8aac9a8eb805cb0c1dab5055dae47d438b11fe",
+   "x": 3,
+   "y": "social",
+   "z": "feed",
+   "kind": "social",
+   "payload": {
+    "step": 2,
+    "chain": "social"
+   }
+  },
+  {
+   "id": "c05c3383d83c",
+   "full": "c05c3383d83cc96883069a2d82d339a8eea9e063a2b57b301980459f80523334",
+   "x": 4,
+   "y": "social",
+   "z": "feed",
+   "kind": "social",
+   "payload": {
+    "step": 3,
+    "chain": "social"
+   }
+  },
+  {
+   "id": "3aee98796def",
+   "full": "3aee98796defa89f2c39cb98c004c7653b43e9394d45997b470198fe54e2d58a",
+   "x": 5,
+   "y": "social",
+   "z": "feed",
+   "kind": "social",
+   "payload": {
+    "step": 4,
+    "chain": "social"
+   }
+  },
+  {
+   "id": "21a21b2d5d32",
+   "full": "21a21b2d5d32df5bd013396517bdbdda6d3f32fdd0ec8e0cbc519ec0b5703f90",
+   "x": 6,
+   "y": "social",
+   "z": "feed",
+   "kind": "social",
+   "payload": {
+    "step": 5,
+    "chain": "social"
+   }
+  },
+  {
+   "id": "5b6653d7522c",
+   "full": "5b6653d7522ca8e442031e92fe6301f6fd86b86df83a82617d5a6620ea5c7983",
+   "x": 7,
+   "y": "market",
+   "z": "orders",
+   "kind": "market",
+   "payload": {
+    "step": 0,
+    "chain": "market"
+   }
+  },
+  {
+   "id": "4601c97e5ff5",
+   "full": "4601c97e5ff5db4711b21e5affff09fe46127432c95300bc5858fa91936b7fcc",
+   "x": 8,
+   "y": "market",
+   "z": "orders",
+   "kind": "market",
+   "payload": {
+    "step": 1,
+    "chain": "market"
+   }
+  },
+  {
+   "id": "59d4ab911e47",
+   "full": "59d4ab911e4764c3f211a235341444370a86f114ca645f2a10cae727d4af541a",
+   "x": 9,
+   "y": "market",
+   "z": "orders",
+   "kind": "market",
+   "payload": {
+    "step": 2,
+    "chain": "market"
+   }
+  },
+  {
+   "id": "cb88b93c8422",
+   "full": "cb88b93c84224c7e07fda7ad127169053a8f365d5efe7241f726859ba6030507",
+   "x": 10,
+   "y": "market",
+   "z": "orders",
+   "kind": "market",
+   "payload": {
+    "step": 3,
+    "chain": "market"
+   }
+  },
+  {
+   "id": "ff253e1ebb41",
+   "full": "ff253e1ebb41da465fa9a030e451438e78354862189ca823af4b596d979385cb",
+   "x": 11,
+   "y": "dex",
+   "z": "pool",
+   "kind": "dex",
+   "payload": {
+    "step": 0,
+    "chain": "dex"
+   }
+  },
+  {
+   "id": "f62ca4b79185",
+   "full": "f62ca4b791859f05929918313aa484f33477ce2d15c4ae7d89ad631902a0ab47",
+   "x": 12,
+   "y": "dex",
+   "z": "pool",
+   "kind": "dex",
+   "payload": {
+    "step": 1,
+    "chain": "dex"
+   }
+  },
+  {
+   "id": "d3b8dc67103f",
+   "full": "d3b8dc67103f8600f949f8a2e41e21a9de95789ba5df29b04a53c994389f5af8",
+   "x": 13,
+   "y": "dex",
+   "z": "pool",
+   "kind": "dex",
+   "payload": {
+    "step": 2,
+    "chain": "dex"
+   }
+  },
+  {
+   "id": "92c4e48a9b00",
+   "full": "92c4e48a9b0050d40cd5e0949cf3f42b67c11d2ccb871d442afba7994439e4f0",
+   "x": 14,
+   "y": "dex",
+   "z": "pool",
+   "kind": "dex",
+   "payload": {
+    "step": 3,
+    "chain": "dex"
+   }
+  },
+  {
+   "id": "dba4dc6d15dc",
+   "full": "dba4dc6d15dc6afa2855a6f4f0fcce8c1be675dd03c92d102f33ad3d6929ab90",
+   "x": 15,
+   "y": "learn",
+   "z": "courses",
+   "kind": "learn",
+   "payload": {
+    "step": 0,
+    "chain": "learn"
+   }
+  },
+  {
+   "id": "a19938307c19",
+   "full": "a19938307c19c30c1cfe0a6d772d60367705f5de52e514573bdace5bbb2d6dd3",
+   "x": 16,
+   "y": "learn",
+   "z": "courses",
+   "kind": "learn",
+   "payload": {
+    "step": 1,
+    "chain": "learn"
+   }
+  },
+  {
+   "id": "7bcc1fc92d49",
+   "full": "7bcc1fc92d49e2603e6b60b3e25ce3a008af2a70bcb861c3ec8545526120754d",
+   "x": 17,
+   "y": "learn",
+   "z": "courses",
+   "kind": "learn",
+   "payload": {
+    "step": 2,
+    "chain": "learn"
+   }
+  },
+  {
+   "id": "7930df568e41",
+   "full": "7930df568e41e91706770c8daf9058d5ada33e050cae79a98af1b76f9d2ad7a7",
+   "x": 18,
+   "y": "learn",
+   "z": "courses",
+   "kind": "learn",
+   "payload": {
+    "step": 3,
+    "chain": "learn"
+   }
+  },
+  {
+   "id": "c1073801747a",
+   "full": "c1073801747aebc8df8b9af0f781868fa01ff33b8f3f338f3466d17d57ebb00a",
+   "x": 19,
+   "y": "d9af344bd5909c3872eea180d755e606728a9519aded0b642c53fef9ad3bfc2e",
+   "z": "page:/",
+   "kind": "page-revision",
+   "payload": {
+    "route": "/",
+    "revision": 1,
+    "rev_id": "5dd6564956998465524a5bae5c8d7bf7e4f99a1c461385659bf792e9a7a88e11"
+   }
+  },
+  {
+   "id": "d45569a32f23",
+   "full": "d45569a32f2331177a6488ed12006b67245aa63a3e6f840ecd6a835795957fe6",
+   "x": 20,
+   "y": "d9af344bd5909c3872eea180d755e606728a9519aded0b642c53fef9ad3bfc2e",
+   "z": "page:/about",
+   "kind": "page-revision",
+   "payload": {
+    "route": "/about",
+    "revision": 1,
+    "rev_id": "c0ace32eb32537baa7964451fe8718e4433b7d6b82f7d0d848b2a24243ed9c14"
+   }
+  },
+  {
+   "id": "4e7ed6d843a3",
+   "full": "4e7ed6d843a3fa17dd9acd339d3eaf4e086037dce6625b6676db8b6ab8f691c9",
+   "x": 21,
+   "y": "d9af344bd5909c3872eea180d755e606728a9519aded0b642c53fef9ad3bfc2e",
+   "z": "page:/learn",
+   "kind": "page-revision",
+   "payload": {
+    "route": "/learn",
+    "revision": 1,
+    "rev_id": "01cdce8262b4f762552a30cb645b8fb574d9c5b4bbe6368324a818769a168b1f"
+   }
+  }
+ ],
+ "links": [
+  {
+   "source": "024a0a5273a2",
+   "target": "2865ec36a35a",
+   "type": "parent"
+  },
+  {
+   "source": "2865ec36a35a",
+   "target": "97cfcf8930a5",
+   "type": "parent"
+  },
+  {
+   "source": "97cfcf8930a5",
+   "target": "4c60a7adb0e2",
+   "type": "parent"
+  },
+  {
+   "source": "4c60a7adb0e2",
+   "target": "c05c3383d83c",
+   "type": "parent"
+  },
+  {
+   "source": "c05c3383d83c",
+   "target": "3aee98796def",
+   "type": "parent"
+  },
+  {
+   "source": "3aee98796def",
+   "target": "21a21b2d5d32",
+   "type": "parent"
+  },
+  {
+   "source": "024a0a5273a2",
+   "target": "5b6653d7522c",
+   "type": "parent"
+  },
+  {
+   "source": "21a21b2d5d32",
+   "target": "5b6653d7522c",
+   "type": "reference"
+  },
+  {
+   "source": "5b6653d7522c",
+   "target": "4601c97e5ff5",
+   "type": "parent"
+  },
+  {
+   "source": "4601c97e5ff5",
+   "target": "59d4ab911e47",
+   "type": "parent"
+  },
+  {
+   "source": "59d4ab911e47",
+   "target": "cb88b93c8422",
+   "type": "parent"
+  },
+  {
+   "source": "024a0a5273a2",
+   "target": "ff253e1ebb41",
+   "type": "parent"
+  },
+  {
+   "source": "cb88b93c8422",
+   "target": "ff253e1ebb41",
+   "type": "reference"
+  },
+  {
+   "source": "ff253e1ebb41",
+   "target": "f62ca4b79185",
+   "type": "parent"
+  },
+  {
+   "source": "f62ca4b79185",
+   "target": "d3b8dc67103f",
+   "type": "parent"
+  },
+  {
+   "source": "d3b8dc67103f",
+   "target": "92c4e48a9b00",
+   "type": "parent"
+  },
+  {
+   "source": "024a0a5273a2",
+   "target": "dba4dc6d15dc",
+   "type": "parent"
+  },
+  {
+   "source": "92c4e48a9b00",
+   "target": "dba4dc6d15dc",
+   "type": "reference"
+  },
+  {
+   "source": "dba4dc6d15dc",
+   "target": "a19938307c19",
+   "type": "parent"
+  },
+  {
+   "source": "a19938307c19",
+   "target": "7bcc1fc92d49",
+   "type": "parent"
+  },
+  {
+   "source": "7bcc1fc92d49",
+   "target": "7930df568e41",
+   "type": "parent"
+  },
+  {
+   "source": "c1073801747a",
+   "target": "d45569a32f23",
+   "type": "parent"
+  },
+  {
+   "source": "d45569a32f23",
+   "target": "4e7ed6d843a3",
+   "type": "parent"
+  }
+ ]
+}
+;
+
+const PALETTE = [0x4ea8ff, 0xff6b9a, 0x63e6be, 0xffd43b, 0xb197fc, 0xff922b, 0x66d9e8, 0xf06595, 0x94d82d, 0xffa94d];
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x05070f, 0.012);
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 2000);
+
+// ---- layout: x -> X axis, namespace y -> Y axis band, z -> Z spread
+const namespaces = [...new Set(GRAPH.nodes.map(n => n.y))];
+const nsColor = {};
+namespaces.forEach((y, i) => nsColor[y] = PALETTE[i % PALETTE.length]);
+const maxX = Math.max(1, ...GRAPH.nodes.map(n => n.x));
+const relations = [...new Set(GRAPH.nodes.map(n => n.z))];
+const relIndex = {}; relations.forEach((z, i) => relIndex[z] = i);
+
+function posOf(n) {
+  const x = (n.x / maxX - 0.5) * 30;
+  const xj = (hash(n.id) % 1000) / 1000 - 0.5;
+  const y = (namespaces.indexOf(n.y) - (namespaces.length - 1) / 2) * 3.2 + xj * 0.5;
+  const z = (relIndex[n.z] - (relations.length - 1) / 2) * 1.8 + (hash(n.id + n.z) % 1000) / 1000 * 0.8;
+  return new THREE.Vector3(x, y, z);
+}
+function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return Math.abs(h); }
+function shortId(y) { return y.length > 16 ? y.slice(0, 8) + '…' + y.slice(-4) : y; }
+
+const group = new THREE.Group();
+scene.add(group);
+const nodeMeshes = new Map();
+const positions = new Map();
+const edgeGroup = new THREE.Group();
+group.add(edgeGroup);
+
+// nodes
+const sphere = new THREE.SphereGeometry(0.28, 16, 12);
+GRAPH.nodes.forEach(n => {
+  const p = posOf(n);
+  positions.set(n.id, p);
+  const mat = new THREE.MeshBasicMaterial({ color: nsColor[n.y] });
+  const m = new THREE.Mesh(sphere, mat);
+  m.position.copy(p);
+  m.userData = n;
+  group.add(m);
+  nodeMeshes.set(n.id, m);
+  // glow sprite
+  const glow = makeGlow(nsColor[n.y]);
+  glow.position.copy(p);
+  glow.scale.setScalar(1.5);
+  group.add(glow);
+});
+
+// axes lines & namespace labels
+const axisMat = new THREE.LineBasicMaterial({ color: 0x233257 });
+scene.add(new THREE.AxesHelper(0));
+group.add(line([new THREE.Vector3(-16, 0, 0), new THREE.Vector3(16, 0, 0)], 0x38508f));
+group.add(line([new THREE.Vector3(0, -8, 0), new THREE.Vector3(0, 8, 0)], 0x38508f));
+group.add(line([new THREE.Vector3(0, 0, -6), new THREE.Vector3(0, 0, 6)], 0x38508f));
+namespaces.forEach(y => {
+  const yPos = (namespaces.indexOf(y) - (namespaces.length - 1) / 2) * 3.2;
+  const s = makeLabel(shortId(y), '#' + nsColor[y].toString(16).padStart(6, '0'));
+  s.position.set(-17.5, yPos, 0);
+  group.add(s);
+});
+
+// edges
+const visible = new Set(namespaces);
+function addEdges() {
+  while (edgeGroup.children.length) { const c = edgeGroup.children.pop(); c.geometry.dispose(); c.material.dispose(); }
+  GRAPH.links.forEach(l => {
+    const a = positions.get(l.source), b = positions.get(l.target);
+    const sa = nodeMeshes.get(l.source), tb = nodeMeshes.get(l.target);
+    if (!a || !b || !sa || !tb || !visible.has(sa.userData.y) || !visible.has(tb.userData.y)) return;
+    edgeGroup.add(line([a, b], l.type === 'parent' ? 0x5a7bd8 : 0xff9f43, l.type === 'parent' ? 0.5 : 0.35));
+  });
+}
+addEdges();
+
+// ---- interaction: orbit / zoom / tap
+let theta = 0.7, phi = 1.15, radius = 42, target = new THREE.Vector3(0, 0, 0), autoRotate = true;
+function updateCamera() {
+  camera.position.set(
+    target.x + radius * Math.sin(phi) * Math.cos(theta),
+    target.y + radius * Math.cos(phi),
+    target.z + radius * Math.sin(phi) * Math.sin(theta));
+  camera.lookAt(target);
+}
+let drag = null, moved = 0;
+canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; moved = 0; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  moved += Math.abs(dx) + Math.abs(dy);
+  theta += dx * 0.006; phi = Math.max(0.15, Math.min(Math.PI - 0.15, phi - dy * 0.006));
+  drag = { x: e.clientX, y: e.clientY };
+});
+canvas.addEventListener('pointerup', e => {
+  if (drag && moved < 6) pick(e.clientX, e.clientY);
+  drag = null;
+});
+canvas.addEventListener('wheel', e => { radius = Math.max(8, Math.min(120, radius * (1 + Math.sign(e.deltaY) * 0.08))); e.preventDefault(); }, { passive: false });
+let pinch = null;
+canvas.addEventListener('touchmove', e => {
+  if (e.touches.length === 2) {
+    const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    if (pinch) radius = Math.max(8, Math.min(120, radius * pinch / d));
+    pinch = d; e.preventDefault();
+  }
+}, { passive: false });
+canvas.addEventListener('touchend', () => pinch = null);
+canvas.addEventListener('dblclick', () => { autoRotate = !autoRotate; document.getElementById('rot').textContent = autoRotate ? 'on' : 'off'; });
+
+const raycaster = new THREE.Raycaster();
+function pick(cx, cy) {
+  const r = canvas.getBoundingClientRect();
+  raycaster.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), camera);
+  const hits = raycaster.intersectObjects([...nodeMeshes.values()], false);
+  const info = document.getElementById('info');
+  if (!hits.length) { info.style.display = 'none'; return; }
+  const n = hits[0].object.userData;
+  info.style.display = 'block';
+  info.innerHTML = `<b>${escapeHtml(n.kind)}</b> · ${escapeHtml(shortId(n.y))} · ${escapeHtml(n.z)}<br>
+    <span style="opacity:.75">x=${n.x} · y=${escapeHtml(n.y.slice(0, 20))}${n.y.length > 20 ? '…' : ''}</span>
+    <pre>${escapeHtml(JSON.stringify({ id: n.full, payload: n.payload }, null, 1))}</pre>`;
+}
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+// ---- filters
+const filters = document.getElementById('filters');
+namespaces.forEach(y => {
+  const l = document.createElement('label');
+  const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = true;
+  cb.addEventListener('change', () => {
+    cb.checked ? visible.add(y) : visible.delete(y);
+    GRAPH.nodes.forEach(n => { if (n.y === y) { const m = nodeMeshes.get(n.id); if (m) m.visible = cb.checked; } });
+    addEdges();
+  });
+  const sw = document.createElement('span'); sw.className = 'swatch'; sw.style.background = '#' + nsColor[y].toString(16).padStart(6, '0');
+  l.append(cb, sw, document.createTextNode(shortId(y)));
+  filters.append(l);
+});
+
+// ---- helpers
+function line(points, color, opacity = 1) {
+  const g = new THREE.BufferGeometry().setFromPoints(points);
+  return new THREE.Line(g, new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity }));
+}
+function makeGlow(color) {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  const col = '#' + color.toString(16).padStart(6, '0');
+  g.addColorStop(0, col); g.addColorStop(0.25, col + '88'); g.addColorStop(1, col + '00');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  return new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+}
+function makeLabel(text, color) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const x = c.getContext('2d');
+  x.font = 'bold 30px -apple-system, sans-serif'; x.fillStyle = color; x.textBaseline = 'middle';
+  x.fillText(text, 4, 32);
+  const tex = new THREE.CanvasTexture(c);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  s.scale.set(8, 2, 1);
+  return s;
+}
+
+// ---- resize & loop
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+let last = performance.now();
+function tick(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (autoRotate && !drag) theta += dt * 0.12;
+  updateCamera();
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+updateCamera();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
