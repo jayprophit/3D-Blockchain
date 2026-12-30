@@ -14,6 +14,7 @@ from genesis3d.consensus import (ConsensusError, DelegatedProofOfStake, ProofOfA
 from genesis3d.economy import (AffiliateProgramme, ConstantProductPool, EconomyError, InteractionRewards,
                                MockBankAdapter, NATIVE_ID, TaxLedger, TokenRegistry)
 from genesis3d import nostr
+from genesis3d import channels
 
 
 class TestAmount(unittest.TestCase):
@@ -415,6 +416,78 @@ class TestNostrBridge(unittest.TestCase):
                                 coordinate=Coordinate(2, "nostr", "relay:demo"))
         with self.assertRaises(ValueError):
             nostr.anchor_events(ledger, [], secret=lsk, coordinate=Coordinate(3, "nostr", "relay:demo"))
+
+
+class TestInteractionRollup(unittest.TestCase):
+    def setUp(self):
+        self.sk, _ = new_keypair()
+        self.sk2, _ = new_keypair()
+
+    def test_receipt_sign_verify_tamper(self):
+        r = channels.sign_receipt(self.sk, "like", "post:abc", nonce=0, timestamp=5)
+        self.assertTrue(r.verify())
+        self.assertEqual(len(r.id), 64)
+        bad = channels.Receipt(**{**r.__dict__, "target": "post:zzz"})
+        self.assertFalse(bad.verify())
+        with self.assertRaises(channels.ChannelError):
+            channels.sign_receipt(self.sk, "teleport", "x", nonce=1)
+        with self.assertRaises(channels.ChannelError):
+            channels.sign_receipt(self.sk, "like", "x", nonce=1, trust_bps=20_000)
+
+    def test_replay_and_nonce_rules(self):
+        ru = channels.InteractionRollup()
+        r5 = channels.sign_receipt(self.sk, "like", "a", nonce=5)
+        r4 = channels.sign_receipt(self.sk, "like", "a", nonce=4)
+        r6 = channels.sign_receipt(self.sk, "like", "a", nonce=6)
+        r6b = channels.sign_receipt(self.sk2, "comment", "a", nonce=0)
+        self.assertTrue(ru.submit(r5))
+        self.assertFalse(ru.submit(r5))        # exact replay
+        self.assertFalse(ru.submit(r4))        # nonce went backwards
+        self.assertTrue(ru.submit(r6))         # strictly increasing nonce is fine
+        self.assertFalse(ru.submit(r6))        # replay of newer receipt
+        self.assertTrue(ru.submit(r6b))        # other actor has an independent nonce space
+        self.assertEqual(len(ru.pending), 3)
+        forged = channels.Receipt(**{**r4.__dict__, "nonce": 9})
+        self.assertFalse(ru.submit(forged))    # tampered signature
+
+    def test_anchor_batch_and_rewards(self):
+        ledger = Ledger()
+        lsk, _ = new_keypair()
+        genesis = BlockNode.create(Coordinate(0, "genesis", "root"), secret=lsk)
+        ledger.add(genesis)
+        rw = InteractionRewards(Amount.parse("100"), actor_cap=Amount.parse("10"))
+        ru = channels.InteractionRollup(rewards=rw)
+        pk = public_key(self.sk)
+        rcpts = [
+            channels.sign_receipt(self.sk, "like", "post:1", nonce=0),
+            channels.sign_receipt(self.sk, "comment", "post:1", nonce=1),
+            channels.sign_receipt(self.sk, "share", "post:1", nonce=2),
+            channels.sign_receipt(self.sk2, "like", "post:1", nonce=0, trust_bps=5_000),
+        ]
+        self.assertEqual(ru.submit_many(rcpts), 4)
+        node = ru.anchor(ledger, lsk, timestamp=10, parents=(genesis.id,))
+        self.assertTrue(node.verify())
+        self.assertEqual(node.kind, "interaction-batch")
+        self.assertEqual(node.content_root, channels.batch_root(rcpts))
+        self.assertEqual(node.payload["count"], 4)
+        self.assertEqual(node.payload["actions"], {"like": 2, "comment": 1, "share": 1})
+        self.assertEqual(node.coordinate.x, 1)
+        self.assertEqual(node.coordinate.y, "rollup")
+        self.assertTrue(channels.verify_batch(rcpts, node.content_root))
+        self.assertFalse(channels.verify_batch(rcpts[:2], node.content_root))
+        # rewards: emission 100 GEN; like=1bp, comment=1bp, share=2bp; trust 50% on sk2's like
+        self.assertEqual(rw.by_actor[(0, pk.hex())], Amount.parse("0.04").atomic)
+        self.assertEqual(rw.by_actor[(0, public_key(self.sk2).hex())], Amount.parse("0.005").atomic)
+        self.assertEqual(ru.pending, [])
+        self.assertEqual(len(ru.batches), 1)
+        with self.assertRaises(channels.ChannelError):
+            ru.anchor(ledger, lsk)
+        # second batch with continuing nonces
+        self.assertTrue(ru.submit(channels.sign_receipt(self.sk, "upload", "file:9", nonce=3)))
+        node2 = ru.anchor(ledger, lsk, parents=(node.id,))
+        self.assertEqual(node2.coordinate.x, 2)
+        self.assertEqual(node2.parents, (node.id,))
+        self.assertEqual(len(ledger.namespace("rollup")), 2)
 
 
 if __name__ == "__main__":

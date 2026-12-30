@@ -31,6 +31,7 @@ tested, not a production node.
 | `docs/architecture/3D_Blockchain_Design_Overview.md` | Chapters 7–9 from the feed (multi-dimensional chain logic, universal coin economy, multi-proof consensus, blockchain-backed websites, app ecosystem, communication layer) + implementation notes |
 | `docs/specifications/GENESIS_MASTER_SPEC.md` | The full handoff (73 sections) distilled into a requirements specification with status classification and delivery phases |
 | `docs/ROADMAP.md` | Phase 0–18 plan from the handoff |
+| `docs/research/FULL_STACK_CATALOGUE.md` | What else is needed beyond blockchain + Nostr to cover the whole web (front end & back end), OSes, games and cloud: 11-layer map, gaps, backlog |
 | `docs/research/BLOCKCHAIN_AND_NOSTR.md` | Blockchain vs Nostr: what each guarantees, the NIP map, where each fits in Genesis, the anchoring bridge, limits |
 | `docs/research/INTERNET_CENTRALISED_VS_DECENTRALISED.md` | Deep dive: where the internet is centralised per layer, the decentralised toolbox, what can be embedded on-chain (and what shouldn't), orDOS-style web-desktop case study, rules for Genesis |
 | `AGENTS.md` | Instructions for Codex / coding agents operating on this repo (handoff §58–59) |
@@ -40,6 +41,7 @@ tested, not a production node.
 | `genesis3d/sites.py` | Websites as addresses: `SiteRegistry`, pages as revisions, ownership transfers |
 | `genesis3d/storage.py` | Content-addressed storage (`ContentStore`) + content roots |
 | `genesis3d/nostr.py` | Nostr bridge: BIP-340 Schnorr, NIP-01 signed events, anchor roots, anchoring relay events into the XYZ ledger |
+| `genesis3d/channels.py` | Interaction rollup: signed receipts with replay protection → one `interaction-batch` ledger node per batch → capped rewards |
 | `genesis3d/consensus.py` | `ConsensusEngine` interface + PoS, DPoS, PoA, PoC, PoH, PoW-lite |
 | `genesis3d/economy.py` | Native token, token factory, constant-product AMM, staking/delegation, interaction rewards with anti-fraud caps, affiliate revenue share, fiat adapters, capital-gains lots |
 | `tests/test_genesis3d.py` | unittest suite (`python3 -m unittest discover -s tests`) |
