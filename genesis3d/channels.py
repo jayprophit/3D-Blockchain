@@ -90,6 +90,52 @@ def sign_receipt(secret: bytes, action: str, target: str, nonce: int, timestamp:
                    timestamp=timestamp, signature=sign(secret, bytes.fromhex(rid)).hex())
 
 
+DOMAIN_VERDICT = "genesis3d.trust-verdict.v1"
+
+
+@dataclass(frozen=True)
+class TrustVerdict:
+    """A validator's signed assessment of one receipt (replaces operator-supplied trust).
+
+    The verdict binds: validator key, receipt id, trust score (bps), policy id and time.
+    """
+    validator: str
+    receipt_id: str
+    trust_bps: int
+    policy_id: str = "default"
+    timestamp: int = 0
+    signature: str = ""
+
+    def header(self) -> Dict[str, Any]:
+        return {"domain": DOMAIN_VERDICT, "kind": "trust-verdict", "validator": self.validator,
+                "receipt_id": self.receipt_id, "trust_bps": self.trust_bps,
+                "policy_id": self.policy_id, "timestamp": self.timestamp}
+
+    @property
+    def id(self) -> str:
+        return hash_obj(self.header())
+
+    def verify(self) -> bool:
+        try:
+            if len(self.receipt_id) != 64 or not 0 <= self.trust_bps <= 10_000 or not self.policy_id:
+                return False
+            return verify(bytes.fromhex(self.validator), bytes.fromhex(self.id), bytes.fromhex(self.signature))
+        except (ValueError, TypeError):
+            return False
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {**self.header(), "id": self.id, "signature": self.signature}
+
+
+def sign_verdict(validator_secret: bytes, receipt_id: str, trust_bps: int,
+                 policy_id: str = "default", timestamp: int = 0) -> TrustVerdict:
+    if not isinstance(trust_bps, int) or isinstance(trust_bps, bool) or not 0 <= trust_bps <= 10_000:
+        raise ChannelError("trust_bps out of range")
+    v = TrustVerdict(validator=public_key(validator_secret).hex(), receipt_id=receipt_id,
+                     trust_bps=trust_bps, policy_id=policy_id, timestamp=timestamp)
+    return TrustVerdict(**{**v.__dict__, "signature": sign(validator_secret, bytes.fromhex(v.id)).hex()})
+
+
 # ---------------------------------------------------------------------------
 # Merkle batch tree (domain-separated leaves and inner nodes)
 # ---------------------------------------------------------------------------
@@ -206,27 +252,42 @@ class InteractionRollup:
 
     def __init__(self, rewards: Optional[InteractionRewards] = None,
                  namespace: str = "rollup", relation: str = "interactions",
-                 max_pending: int = MAX_PENDING, max_batch: int = MAX_BATCH) -> None:
+                 max_pending: int = MAX_PENDING, max_batch: int = MAX_BATCH,
+                 validators: Optional[Iterable[str]] = None, require_verdicts: bool = False) -> None:
         self.rewards = rewards
         self.namespace = namespace
         self.relation = relation
         self.max_pending = max_pending
         self.max_batch = max_batch
+        self.validators: Optional[set] = set(validators) if validators is not None else None
+        self.require_verdicts = require_verdicts
         self.pending: List[Receipt] = []
-        self._pending_trust: Dict[str, int] = {}      # receipt id -> validator trust verdict (bps)
+        self._pending_trust: Dict[str, int] = {}      # receipt id -> trust (bps)
+        self._pending_verdict: Dict[str, str] = {}    # receipt id -> TrustVerdict id (authenticated evidence)
         self._seen: set[str] = set()
         self._anchored: Dict[str, str] = {}           # receipt id -> batch node id (lock)
         self._last_nonce: Dict[str, int] = {}
         self.batches: List[Dict[str, Any]] = []
 
     # ---- off-chain submission -----------------------------------------
-    def submit(self, receipt: Receipt, trust_bps: int = 10_000) -> bool:
-        """Validate a receipt and queue it with the operator's trust verdict.
+    def submit(self, receipt: Receipt, trust_bps: int = 10_000,
+               verdict: Optional[TrustVerdict] = None) -> bool:
+        """Validate a receipt and queue it with a trust assessment.
 
-        `trust_bps` is the *validator's* assessment of how authentic the action
-        is (anti-fraud scoring, PoC). It is not signed by the actor and cannot be
-        set by them. Returns False if rejected (no state change).
+        Preferred: pass a signed `TrustVerdict` from an authorised validator
+        (`verdict=`). If `validators` is configured the verdict's validator must
+        be a member; if `require_verdicts` is True an unsigned operator-supplied
+        `trust_bps` is refused. `trust_bps` alone remains for local/test use and
+        is labelled as operator-supplied. Returns False if rejected (no state change).
         """
+        if verdict is not None:
+            if not verdict.verify() or verdict.receipt_id != receipt.id:
+                return False
+            if self.validators is not None and verdict.validator not in self.validators:
+                return False
+            trust_bps = verdict.trust_bps
+        elif self.require_verdicts:
+            return False
         if not isinstance(trust_bps, int) or isinstance(trust_bps, bool) or not 0 <= trust_bps <= 10_000:
             return False
         if not receipt.verify():
@@ -242,10 +303,15 @@ class InteractionRollup:
         self._last_nonce[receipt.actor] = receipt.nonce
         self.pending.append(receipt)
         self._pending_trust[receipt.id] = trust_bps
+        if verdict is not None:
+            self._pending_verdict[receipt.id] = verdict.id
         return True
 
     def submit_many(self, receipts: Iterable[Receipt], trust_bps: int = 10_000) -> int:
         return sum(1 for r in receipts if self.submit(r, trust_bps))
+
+    def submit_with_verdict(self, receipt: Receipt, verdict: TrustVerdict) -> bool:
+        return self.submit(receipt, verdict=verdict)
 
     # ---- anchoring -----------------------------------------------------
     def anchor(self, ledger: Ledger, secret: bytes, coordinate: Optional[Coordinate] = None,
@@ -274,7 +340,8 @@ class InteractionRollup:
             coordinate, kind="interaction-batch", parents=parents, references=references,
             content_root=root, timestamp=timestamp,
             payload={"batch_root": root, "count": len(receipts), "actions": counts,
-                     "receipt_ids": sorted(r.id for r in receipts)[:64], "domain": DOMAIN},
+                     "receipt_ids": sorted(r.id for r in receipts)[:64], "domain": DOMAIN,
+                     "verdict_ids": sorted(self._pending_verdict.get(r.id, "") for r in receipts)},
             secret=secret,
         )
         ledger.add(node)                    # may raise -> nothing below runs
@@ -286,6 +353,7 @@ class InteractionRollup:
         for r in receipts:
             self._anchored[r.id] = node.id
             self._pending_trust.pop(r.id, None)
+            self._pending_verdict.pop(r.id, None)
         self.batches.append({"root": root, "node_id": node.id, "count": len(receipts),
                              "actions": counts, "rewards": issued})
         self.pending = []
@@ -295,7 +363,8 @@ class InteractionRollup:
     def to_dict(self) -> Dict[str, Any]:
         return {
             "namespace": self.namespace, "relation": self.relation,
-            "pending": [{**r.to_dict(), "trust_bps": self._pending_trust.get(r.id, 10_000)} for r in self.pending],
+            "pending": [{**r.to_dict(), "trust_bps": self._pending_trust.get(r.id, 10_000),
+                         "verdict_id": self._pending_verdict.get(r.id, "")} for r in self.pending],
             "seen": sorted(self._seen), "anchored": self._anchored,
             "last_nonce": self._last_nonce, "batches": self.batches,
         }
@@ -307,6 +376,8 @@ class InteractionRollup:
             r = Receipt.from_dict(p)
             ru.pending.append(r)
             ru._pending_trust[r.id] = int(p.get("trust_bps", 10_000))
+            if p.get("verdict_id"):
+                ru._pending_verdict[r.id] = str(p["verdict_id"])
         ru._seen = set(d.get("seen", []))
         ru._anchored = {k: str(v) for k, v in d.get("anchored", {}).items()}
         ru._last_nonce = {k: int(v) for k, v in d.get("last_nonce", {}).items()}

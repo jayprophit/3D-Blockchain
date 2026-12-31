@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GENESIS 3D+ — Live Explorer</title>
+<style>
+:root{--bg:#0b1020;--card:#121a30;--ink:#e6edff;--mut:#93a4c8;--line:#233053;--acc:#5b9bff;--chip:#1b2748;--ok:#4ade80;--bad:#f87171}
+@media (prefers-color-scheme:light){:root{--bg:#f4f7fc;--card:#fff;--ink:#16213a;--mut:#5b6b8c;--line:#dde5f2;--acc:#2563eb;--chip:#eef3ff;--ok:#12835b;--bad:#b91c1c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 12px}
+h1{font-size:15px;margin:0 0 6px}h1 span{color:var(--acc)}
+.bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+input,select,textarea,button{font:inherit;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 9px}
+button.tab{border-radius:999px;padding:5px 11px;cursor:pointer}button.tab.on{background:var(--acc);border-color:var(--acc);color:#fff}
+button.act{background:var(--acc);border-color:var(--acc);color:#fff;cursor:pointer}
+main{padding:10px 12px 30px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px}
+pre{background:var(--chip);border-radius:10px;padding:8px;overflow:auto;font-size:11.5px;white-space:pre-wrap;word-break:break-all;max-height:52vh}
+.pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11px;background:var(--chip)}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.mut{color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:12px}td,th{border-bottom:1px solid var(--line);padding:4px 3px;text-align:left}th{color:var(--mut);font-size:11px}
+.hint{font-size:11px;color:var(--mut);margin:4px 0}
+textarea{width:100%;min-height:110px}
+</style></head><body>
+<header>
+  <h1>GENESIS <span>3D+</span> · Live Explorer <span class="mut" style="font-size:11px;font-weight:400">(fetch → HTTP gateway /v1)</span></h1>
+  <div class="bar">
+    <input id="base" value="http://127.0.0.1:8080" style="min-width:190px" aria-label="gateway base url">
+    <button class="act" id="connect">Connect</button>
+    <span class="pill" id="state">not connected</span>
+  </div>
+  <div class="bar" style="margin-top:6px" id="tabs"></div>
+</header>
+<main id="main"></main>
+<script>
+const TABS = ["Overview","Blocks","Account","Validators","Peers","Search","Submit tx","Audit"];
+let current = "Overview";
+const $ = (s, el=document) => el.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function api(path, opts={}) {
+  const base = $("#base").value.replace(/\/+$/,"");
+  const res = await fetch(base + path, opts);
+  let body; try { body = await res.json(); } catch(e) { body = {error:"non-JSON response"}; }
+  if (!res.ok) throw new Error((body && body.error) || ("HTTP " + res.status));
+  return body;
+}
+function setState(ok, text){ const el=$("#state"); el.textContent = text; el.className = "pill " + (ok?'ok':'bad'); }
+function show(obj){ return `<pre>${esc(JSON.stringify(obj, null, 1))}</pre>`; }
+
+function tabs(){
+  $("#tabs").innerHTML = TABS.map(t=>`<button class="tab ${t===current?'on':''}" data-t="${esc(t)}">${esc(t)}</button>`).join("");
+  document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{current=b.dataset.t; render();}));
+}
+
+async function connect(){
+  try { const s = await api("/v1/status"); setState(true, `connected · ${s.nodes} nodes · integrity ${s.integrity?'OK':'FAIL'}`); return s; }
+  catch(e){ setState(false, "offline: " + e.message); throw e; }
+}
+
+function overview(){
+  return `<div class="card"><div class="hint">GET /v1/status · /v1/state-root</div><div id="ov">loading…</div></div>`;
+}
+async function loadOverview(){
+  try {
+    const s = await api("/v1/status");
+    const r = await api("/v1/state-root");
+    const rows = Object.entries(s).map(([k,v])=>`<tr><td>${esc(k)}</td><td><code>${esc(typeof v==='object'?JSON.stringify(v):v)}</code></td></tr>`).join("");
+    $("#ov").innerHTML = `<table>${rows}</table><div class="hint">state root: <code>${esc(r.state_root)}</code> (network ${esc(r.network)})</div>`;
+    setState(true, `connected · ${s.nodes} nodes`);
+  } catch(e){ $("#ov").innerHTML = `<span class="bad">${esc(e.message)}</span>`; setState(false,"offline"); }
+}
+
+function blocks(){
+  return `<div class="card"><div class="bar"><input id="q" placeholder="search q / kind / namespace" style="flex:1">
+  <button class="act" id="go">Load blocks</button></div><div class="hint">GET /v1/blocks?limit=50&q=…&kind=…&namespace=…</div><div id="tb">—</div></div>`;
+}
+async function loadBlocks(){
+  const q=$("#q")?.value||"";
+  try{
+    const d = await api("/v1/blocks?limit=50&q="+encodeURIComponent(q));
+    $("#tb").innerHTML = d.blocks.length ? `<table><tr><th>x</th><th>namespace</th><th>relation</th><th>kind</th><th>id</th></tr>${d.blocks.map(b=>`<tr><td>${b.x??b.coordinate?.x??""}</td><td><code>${esc((b.y??b.coordinate?.y??"").slice(0,18))}</code></td><td>${esc(b.z??b.coordinate?.z??"")}</td><td>${esc(b.kind)}</td><td><code>${esc(b.id.slice(0,14))}</code></td></tr>`).join("")}</table>` : `<span class="mut">no blocks</span>`;
+  }catch(e){ $("#tb").innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+}
+
+function account(){
+  return `<div class="card"><div class="bar"><input id="addr" placeholder="account public key (64 hex)" style="flex:1"><button class="act" id="goA">Look up</button></div>
+   <div class="hint">GET /v1/accounts/{addr} → balance, nonce, Merkle inclusion proof</div><div id="acc">—</div></div>`;
+}
+async function loadAccount(){
+  const a=$("#addr").value.trim();
+  try{ const d=await api("/v1/accounts/"+encodeURIComponent(a)); $("#acc").innerHTML = show(d); }
+  catch(e){ $("#acc").innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+}
+
+function generic(kind, path, hint){
+  return `<div class="card"><div class="hint">GET ${esc(path)}</div><div id="g_${kind}">loading…</div></div>`;
+}
+async function loadGeneric(kind, path){
+  try{ const d = await api(path); $("#g_"+kind).innerHTML = (d.peers && !d.peers.length) || (d.members===undefined && d.audit && !d.audit.length) ? '<span class="mut">empty</span>' : show(d); }
+  catch(e){ $("#g_"+kind).innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+}
+
+function searchView(){
+  return `<div class="card"><div class="bar"><input id="sq" placeholder="search indexed nodes" style="flex:1"><button class="act" id="goS">Search</button></div>
+  <div class="hint">GET /v1/search?q=… (requires indexer attached to the gateway)</div><pre id="sr">—</pre></div>`;
+}
+async function loadSearch(){
+  const q=$("#sq").value;
+  try{ const d=await api("/v1/search?q="+encodeURIComponent(q)); $("#sr").textContent = JSON.stringify(d, null, 1); }
+  catch(e){ $("#sr").textContent = e.message; }
+}
+
+function submitView(){
+  return `<div class="card"><div class="hint">POST /v1/transactions (Authorization: Bearer &lt;capability token id&gt;; capability gateway:write:tx)</div>
+   <input id="tok" placeholder="capability token id" style="width:100%;margin-bottom:6px">
+   <textarea id="txj" placeholder='{"tx": { …signed transaction envelope… }}'>{}</textarea>
+   <div class="bar" style="margin-top:6px"><button class="act" id="goT">Submit transaction</button><button class="tab" id="goAnch">Anchor pending batch</button></div>
+   <pre id="tr">—</pre></div>`;
+}
+async function submitTx(anchor){
+  const headers = {"Content-Type":"application/json"};
+  const tok=$("#tok").value.trim(); if(tok) headers["Authorization"]="Bearer "+tok;
+  try{
+    const body = anchor ? "{}" : $("#txj").value;
+    const d = await api(anchor?"/v1/transactions/anchor":"/v1/transactions", {method:"POST", headers, body});
+    $("#tr").textContent = JSON.stringify(d, null, 1);
+  }catch(e){ $("#tr").textContent = "error: " + e.message; }
+}
+
+function auditView(){
+  return `<div class="card"><div class="bar"><input id="atok" placeholder="admin capability token id" style="flex:1"><button class="act" id="goAu">Load audit</button></div>
+  <div class="hint">GET /v1/audit (requires capability gateway:admin)</div><pre id="au">—</pre></div>`;
+}
+async function loadAudit(){
+  try{ const d = await api("/v1/audit?limit=200", {headers:{"Authorization":"Bearer "+$("#atok").value.trim()}}); $("#au").textContent = JSON.stringify(d, null, 1); }
+  catch(e){ $("#au").textContent = "error: " + e.message; }
+}
+
+function render(){
+  tabs();
+  const m = $("#main");
+  if(current==="Overview"){ m.innerHTML = overview(); loadOverview(); }
+  else if(current==="Blocks"){ m.innerHTML = blocks(); $("#go").onclick = loadBlocks; $("#q").addEventListener("keydown", e=>{ if(e.key==="Enter") loadBlocks(); }); loadBlocks(); }
+  else if(current==="Account"){ m.innerHTML = account(); $("#goA").onclick = loadAccount; }
+  else if(current==="Validators"){ m.innerHTML = generic("val","/v1/validators","Validator set + quorum"); loadGeneric("val","/v1/validators"); }
+  else if(current==="Peers"){ m.innerHTML = generic("peers","/v1/peers","Connected peers"); loadGeneric("peers","/v1/peers"); }
+  else if(current==="Search"){ m.innerHTML = searchView(); $("#goS").onclick = loadSearch; $("#sq").addEventListener("keydown", e=>{ if(e.key==="Enter") loadSearch(); }); }
+  else if(current==="Submit tx"){ m.innerHTML = submitView(); $("#goT").onclick = ()=>submitTx(false); $("#goAnch").onclick = ()=>submitTx(true); }
+  else if(current==="Audit"){ m.innerHTML = auditView(); $("#goAu").onclick = loadAudit; }
+}
+
+$("#connect").addEventListener("click", ()=>{ connect().then(render).catch(()=>render()); });
+render();
+</script></body></html>

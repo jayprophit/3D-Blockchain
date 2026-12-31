@@ -1,0 +1,79 @@
+{
+ "block_create_and_add": {
+  "operations": 30,
+  "ops_per_sec": 2.0,
+  "seconds": 15.2967
+ },
+ "causal_order": {
+  "operations": 31,
+  "ops_per_sec": 24892.1,
+  "seconds": 0.0012
+ },
+ "ed25519_sign": {
+  "operations": 50,
+  "ops_per_sec": 3.8,
+  "seconds": 13.3062
+ },
+ "ed25519_verify": {
+  "operations": 50,
+  "ops_per_sec": 3.9,
+  "seconds": 12.9728
+ },
+ "environment": {
+  "machine": "iPad13,10",
+  "platform": "iPadOS-27.2.1-iPad13,10-arm64-64bit",
+  "python": "3.14.7"
+ },
+ "indexer_ingest_ledger": {
+  "operations": 31,
+  "ops_per_sec": 107576.5,
+  "seconds": 0.0003
+ },
+ "indexer_search": {
+  "operations": 10,
+  "ops_per_sec": 7644.8,
+  "seconds": 0.0013
+ },
+ "manifest_build_32": {
+  "operations": 32,
+  "ops_per_sec": 125.5,
+  "seconds": 0.255
+ },
+ "manifest_resolve_tree": {
+  "operations": 2,
+  "ops_per_sec": 9864.4,
+  "seconds": 0.0002
+ },
+ "merkle_proof_1000": {
+  "operations": 1,
+  "ops_per_sec": 296.2,
+  "seconds": 0.0034
+ },
+ "merkle_root_1000": {
+  "operations": 1000,
+  "ops_per_sec": 581733.5,
+  "seconds": 0.0017
+ },
+ "note": "pure-Python crypto on-device; not production performance; raw wall-clock single-process",
+ "schema": "genesis3d.bench.v1",
+ "schnorr_sign": {
+  "operations": 20,
+  "ops_per_sec": 12.4,
+  "seconds": 1.6153
+ },
+ "schnorr_verify": {
+  "operations": 20,
+  "ops_per_sec": 7.5,
+  "seconds": 2.6572
+ },
+ "tx_sign_and_apply": {
+  "operations": 30,
+  "ops_per_sec": 1.9,
+  "seconds": 15.5645
+ },
+ "tx_verify": {
+  "operations": 30,
+  "ops_per_sec": 3.9,
+  "seconds": 7.6303
+ }
+}
