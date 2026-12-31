@@ -10,6 +10,7 @@
   "cross_platform_compatibility": "import/API smoke on Python 3.11-3.13, ubuntu/macos/windows in workflow",
   "cryptographic_correctness": "Ed25519, BIP-340 Schnorr vector 0, NIP-01 ids, receipts, DID rotation",
   "dependency_checks": "stdlib-only import scan",
+  "gateway_api": "HTTP v1 JSON API: reads, capability-token writes, rate limit, body limit, audit log, server roundtrip",
   "indexer": "SQLite indexer: nodes/txs/manifests, search/filter/pagination, consistency check, rebuild, reopen",
   "integration_tests": "TestNodePersistenceAndIntegration.end-to-end snapshot",
   "ledger_persistence": "GenesisNode.save/load JSON snapshot",
@@ -17,6 +18,7 @@
   "p2p_sync": "authenticated peer messages, 3-node sync, partition/heal recovery, forged-message rejection",
   "recursive_manifests": "recursive domain manifests: nested manifests, versioning, shared components, cycle rejection",
   "restart_recovery": "pending receipts, nonce/replay locks, rewards survive restart",
+  "socket_transport": "TCP loopback transport: framed signed peer messages, sync, partition/heal, vote gossip + certificate, malformed-frame drop",
   "state_integrity": "signed tx envelopes, network binding, nonce/atomicity, Merkle state root + inclusion proofs, deterministic replay",
   "trust_verdicts": "signed TrustVerdict bound to validator + policy + receipt; unauthorised/tampered/wrong-receipt verdicts refused",
   "tx_integration": "GenesisNode tx pool, tx-batch node with tx_root/state_root, supply conservation, duplicate/invalid rejection, restart recovery",
@@ -31,7 +33,7 @@
   "python": "3.14.7"
  },
  "evidence": {
-  "count": 52,
+  "count": 56,
   "files": [
    {
     "path": ".github/workflows/ci.yml",
@@ -43,7 +45,7 @@
    },
    {
     "path": "README.md",
-    "sha256": "37544eab7161715557191690013cc9e9a1d3582a2438b1140872a62c842a5bfe"
+    "sha256": "6769c425d748e026bd66db96a01e6056116c265d14d46a11ff68d15c0d513914"
    },
    {
     "path": "app/index.html",
@@ -94,6 +96,10 @@
     "sha256": "255cdfac46c084cc100681059476d05c5443343540500ebc95f0dd8550dd4740"
    },
    {
+    "path": "docs/reports/CHECKPOINT-R5.md",
+    "sha256": "1876c842c4c1349c3054c6e4f8f43cd5d5131c94c2ff762860afe84d2fcfd09d"
+   },
+   {
     "path": "docs/research/BLOCKCHAIN_AND_NOSTR.md",
     "sha256": "f7aa50726792cd2559f685e5195696286523e89c85ff8750da1f198614dc2fe5"
    },
@@ -127,7 +133,7 @@
    },
    {
     "path": "genesis3d/__init__.py",
-    "sha256": "47204d9e115d979d12a8d43bc9b531fe51b2b927c4819e748379d20202659e6a"
+    "sha256": "3f2239bf45081ff7d66740ebf7379e3bb26a67d83a45289cbf4348fd4cd31320"
    },
    {
     "path": "genesis3d/amount.py",
@@ -135,7 +141,7 @@
    },
    {
     "path": "genesis3d/channels.py",
-    "sha256": "e5742ee56040805001ba603539707de416849e0740fe47c5e66cb9496c31eec8"
+    "sha256": "d0be236e27f0b7ad336fce8409412cb346f3f38308c10e232b2f7f0abae656f0"
    },
    {
     "path": "genesis3d/consensus.py",
@@ -158,6 +164,10 @@
     "sha256": "e8cdd2ea778767131c441aa40a04f23a20fa8c56c656ec59b60f60c37ed1d162"
    },
    {
+    "path": "genesis3d/gateway.py",
+    "sha256": "545e0edb5d1040709a81627e86d9050011880f18c471d1169b2340cb5de08230"
+   },
+   {
     "path": "genesis3d/graph.py",
     "sha256": "3f291e54aa563b426148b9f4d11b23c6a0e5fc33db6714b824280801c54007a3"
    },
@@ -167,7 +177,7 @@
    },
    {
     "path": "genesis3d/indexer.py",
-    "sha256": "2d3f839b545bee558d7d92d80b37f19d95a7ec497057501b220c690d94ca0564"
+    "sha256": "06577aee2d4be88f6af9c077c18db2cf2b37a2c0a30a9c51876267a1f02fca26"
    },
    {
     "path": "genesis3d/merkle.py",
@@ -183,7 +193,7 @@
    },
    {
     "path": "genesis3d/p2p.py",
-    "sha256": "6a85c4767dd2e4192f0dfab56fc8f059a5902c40d9898f3bddeaaa69edff3b3e"
+    "sha256": "6fd4952b61f4213f0ead0e80437bdc8f5de6c7e997a11b3c879750eac7855099"
    },
    {
     "path": "genesis3d/recursive.py",
@@ -200,6 +210,10 @@
    {
     "path": "genesis3d/storage.py",
     "sha256": "1a202ec11796d4ce7e8edb5b31136405e88f2effcfee2be506c07f67cec58ed3"
+   },
+   {
+    "path": "genesis3d/transport.py",
+    "sha256": "606b25129459688393b2286008c1194a86aebf8bb27d8cc4d52c9a322b37142f"
    },
    {
     "path": "genesis3d/tx.py",
@@ -226,12 +240,16 @@
     "sha256": "a1ce929b94c24f6106672adad24cfc36b66f035dda12f1a33470fcb2559af705"
    },
    {
+    "path": "tests/test_r5.py",
+    "sha256": "ba0ad8f40632cd4c4195f926f56e100ebf9a648066a8bfa36b26b64c0206c625"
+   },
+   {
     "path": "tools/build_app.py",
     "sha256": "4fe369f309fa4587a7be2db1ac511baeb4f791c2ad6cc7c8f2ddcaf1f0189811"
    },
    {
     "path": "tools/ci_report.py",
-    "sha256": "b23342dd9166770b72acbd725c3b3acdb14d720a46bbd66161e3443b3b2fa6c8"
+    "sha256": "e03230fcb73146ba5b376248d017e9f341f932bd021c06cb89e437a2bc58541a"
    },
    {
     "path": "tools/genesis_cli.py",
@@ -244,7 +262,7 @@
   ]
  },
  "failed_gates": [],
- "finished_at": "2026-12-30T18:01:52.514225+00:00",
+ "finished_at": "2026-12-30T21:33:05.284056+00:00",
  "gates": {
   "artifact_integrity": true,
   "consensus_invariants": true,
@@ -252,12 +270,14 @@
   "cryptographic_correctness": true,
   "dependency_check": true,
   "explorer_functionality": true,
+  "gateway_api": true,
   "indexer": true,
   "ledger_persistence": true,
   "licence_check": true,
   "p2p_sync": true,
   "recursive_manifests": true,
   "restart_recovery": true,
+  "socket_transport": true,
   "state_integrity": true,
   "trust_verdicts": true,
   "tx_integration": true,
@@ -267,11 +287,11 @@
  },
  "git": {
   "branch": "main",
-  "commit": "7e66ab0d285d52df65ba88dcaac80176ea1d71bf"
+  "commit": "0289b3e032b7728eb454da22bf173ecd735079b7"
  },
  "project": "genesis3d",
  "schema": "genesis3d.ci-report.v1",
- "started_at": "2026-12-30T17:57:32.362445+00:00",
+ "started_at": "2026-12-30T21:27:47.842896+00:00",
  "test_results": [
   {
    "detail": "",
@@ -288,7 +308,7 @@
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.0,
+   "seconds": 0.0001,
    "test": "test_genesis3d.TestAmount.test_rejects_bad_values"
   },
   {
@@ -318,7 +338,7 @@
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.0005,
+   "seconds": 0.0006,
    "test": "test_genesis3d.TestConsensus.test_pos_selection_reward_slash"
   },
   {
@@ -336,266 +356,296 @@
   {
    "detail": "",
    "passed": true,
-   "seconds": 1.5606,
+   "seconds": 1.4835,
    "test": "test_genesis3d.TestCrypto.test_sign_verify"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.2568,
+   "seconds": 0.2453,
    "test": "test_genesis3d.TestEconomy.test_affiliate"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.254,
+   "seconds": 0.2475,
    "test": "test_genesis3d.TestEconomy.test_amm"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.2692,
+   "seconds": 0.3014,
    "test": "test_genesis3d.TestEconomy.test_fiat_adapter"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.2825,
+   "seconds": 0.3049,
    "test": "test_genesis3d.TestEconomy.test_interaction_rewards"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.271,
+   "seconds": 0.2865,
    "test": "test_genesis3d.TestEconomy.test_native_and_rewards_mint"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.2822,
+   "seconds": 0.2789,
    "test": "test_genesis3d.TestEconomy.test_tax_fifo"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.3105,
+   "seconds": 0.3049,
    "test": "test_genesis3d.TestEconomy.test_token_factory_and_allowances"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 2.2249,
+   "seconds": 3.1253,
    "test": "test_genesis3d.TestGraph.test_add_queries_and_edges"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.6551,
+   "seconds": 1.1255,
    "test": "test_genesis3d.TestGraph.test_create_verify_and_tamper"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 1.2528,
+   "seconds": 1.8032,
    "test": "test_genesis3d.TestGraph.test_explorer_export"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 1.9426,
+   "seconds": 2.4286,
    "test": "test_genesis3d.TestGraph.test_rejects_bad_nodes"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 6.248,
+   "seconds": 7.655,
    "test": "test_genesis3d.TestGraphOrdering.test_causal_order_heights_tips_integrity"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.4299,
+   "seconds": 0.5588,
    "test": "test_genesis3d.TestGraphOrdering.test_tampered_archive_rejected"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 2.8252,
+   "seconds": 2.9076,
    "test": "test_genesis3d.TestIdentity.test_capability_tokens"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 9.0245,
+   "seconds": 9.9497,
    "test": "test_genesis3d.TestIdentity.test_identity_document_rotation_services"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 9.4073,
+   "seconds": 9.859,
    "test": "test_genesis3d.TestInteractionRollup.test_anchor_batch_rewards_and_duplicate_locks"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 47.338,
+   "seconds": 42.8526,
    "test": "test_genesis3d.TestInteractionRollup.test_merkle_inclusion_proofs"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.9986,
+   "seconds": 1.0431,
    "test": "test_genesis3d.TestInteractionRollup.test_receipt_sign_verify_domain_separation"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 4.9751,
+   "seconds": 4.8327,
    "test": "test_genesis3d.TestInteractionRollup.test_replay_and_nonce_rules"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 14.4839,
+   "seconds": 16.0922,
    "test": "test_genesis3d.TestNodePersistenceAndIntegration.test_end_to_end_snapshot"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 29.8119,
+   "seconds": 32.1867,
    "test": "test_genesis3d.TestNodePersistenceAndIntegration.test_persistence_and_restart_recovery"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 4.6189,
+   "seconds": 5.6647,
    "test": "test_genesis3d.TestNostrBridge.test_anchor_events_into_ledger"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.5575,
+   "seconds": 0.5306,
    "test": "test_genesis3d.TestNostrBridge.test_bip340_vector0"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.4174,
+   "seconds": 0.5285,
    "test": "test_genesis3d.TestNostrBridge.test_events_sign_verify_tamper"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 2.0677,
+   "seconds": 2.3718,
    "test": "test_genesis3d.TestServicesAndAgentBridge.test_agent_bridge_adapter_receipts"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 5.7573,
+   "seconds": 6.6451,
    "test": "test_genesis3d.TestServicesAndAgentBridge.test_publish_discover_and_contracts"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 1.1233,
+   "seconds": 1.4179,
    "test": "test_genesis3d.TestSites.test_content_store"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 5.2804,
+   "seconds": 6.5904,
    "test": "test_genesis3d.TestSites.test_page_revisions_and_anchoring"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 1.4225,
+   "seconds": 1.7469,
    "test": "test_genesis3d.TestSites.test_site_identity_and_resolution"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 2.8613,
+   "seconds": 3.2241,
    "test": "test_genesis3d.TestSites.test_unauthorised_edit_and_transfer"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 4.747,
+   "seconds": 4.9442,
    "test": "test_r3.TestForkChoice.test_head_selection_equivocation_and_finality"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.0024,
+   "seconds": 0.0018,
    "test": "test_r3.TestMerkle.test_roots_and_proofs"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 16.5635,
+   "seconds": 15.5077,
    "test": "test_r3.TestP2PSync.test_three_node_authenticated_sync_and_partition_recovery"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 7.7909,
+   "seconds": 6.8391,
    "test": "test_r3.TestRecursiveManifests.test_recursive_domains_versions_and_shared_components"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 2.347,
+   "seconds": 2.2751,
    "test": "test_r3.TestTransactions.test_signed_envelope_and_network_binding"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 4.7125,
+   "seconds": 4.7942,
    "test": "test_r3.TestTransactions.test_state_transitions_nonce_atomicity_and_roots"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 25.105,
+   "seconds": 25.1476,
    "test": "test_r3.TestTypedMultigraphEdges.test_parallel_typed_edges_and_unbounded_degree"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 5.7532,
+   "seconds": 6.9672,
    "test": "test_r3.TestTypedMultigraphEdges.test_revocation_versioning_and_anchoring"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 5.1377,
+   "seconds": 6.0887,
    "test": "test_r4.TestIndexer.test_index_search_pagination_consistency_rebuild_and_reopen"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 5.4146,
+   "seconds": 6.6767,
    "test": "test_r4.TestTrustVerdicts.test_signed_verdicts_bound_to_validator_policy_and_receipt"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 11.0764,
+   "seconds": 13.2742,
    "test": "test_r4.TestTxIntegration.test_pool_batch_state_root_supply_and_restart"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 11.9976,
+   "seconds": 11.4497,
    "test": "test_r4.TestValidatorVoting.test_quorum_certificate_and_verification"
+  },
+  {
+   "detail": "",
+   "passed": true,
+   "seconds": 5.2131,
+   "test": "test_r5.TestGateway.test_http_server_roundtrip"
+  },
+  {
+   "detail": "",
+   "passed": true,
+   "seconds": 5.8177,
+   "test": "test_r5.TestGateway.test_rate_limit_and_body_limit"
+  },
+  {
+   "detail": "",
+   "passed": true,
+   "seconds": 10.2939,
+   "test": "test_r5.TestGateway.test_reads_auth_writes_and_audit"
+  },
+  {
+   "detail": "",
+   "passed": true,
+   "seconds": 0.0034,
+   "test": "test_r5.TestSocketTransportAndVoteGossip.test_frame_codec_limits"
+  },
+  {
+   "detail": "",
+   "passed": true,
+   "seconds": 23.1486,
+   "test": "test_r5.TestSocketTransportAndVoteGossip.test_tcp_sync_partition_recovery_and_vote_certificate"
   }
  ],
  "tests": {
   "failed": 0,
-  "passed": 53,
-  "seconds": 259.86,
-  "total": 53
+  "passed": 58,
+  "seconds": 317.04,
+  "total": 58
  }
 }

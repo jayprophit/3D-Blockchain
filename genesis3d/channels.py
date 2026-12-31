@@ -123,6 +123,9 @@ class TrustVerdict:
         except (ValueError, TypeError):
             return False
 
+    def to_dict(self) -> Dict[str, Any]:
+        return {**self.header(), "id": self.id, "signature": self.signature}
+
 
 def sign_verdict(validator_secret: bytes, receipt_id: str, trust_bps: int,
                  policy_id: str = "default", timestamp: int = 0) -> TrustVerdict:

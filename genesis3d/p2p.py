@@ -26,7 +26,7 @@ from .graph import BlockNode, Ledger
 
 DOMAIN_P2P = "genesis3d.p2p.v1"
 MAX_NODES_PER_MESSAGE = 200
-MESSAGE_TYPES = ("hello", "get_nodes", "nodes")
+MESSAGE_TYPES = ("hello", "get_nodes", "nodes", "vote")
 
 
 class P2PError(ValueError):
@@ -112,7 +112,22 @@ class P2PService:
         self.synced_nodes = 0
         self.rejected_nodes = 0
         self.invalid_messages = 0
+        self.votes: Dict[str, List[Any]] = {}          # block_id -> [Vote]
         network.register(node_id, self._receive)
+
+    def broadcast_vote(self, vote: Any) -> int:
+        """Send a signed validator vote to every known peer (vote gossip)."""
+        msg = sign_message(self.secret, "vote", {"vote": vote.__dict__})
+        sent = 0
+        for peer in list(self.peers.values()):
+            if self.network.send(self.node_id, peer.get("node_id", ""), msg):
+                sent += 1
+        return sent
+
+    def collect(self, vset: Any, block_id: str, height: int, view: int = 0) -> Any:
+        """Try to form a quorum certificate from the votes received for a block."""
+        from .voting import collect_certificate
+        return collect_certificate(vset, self.votes.get(block_id, []), block_id, height, view)
 
     # ---- sending ------------------------------------------------------
     def hello_payload(self) -> Dict[str, Any]:
@@ -160,6 +175,16 @@ class P2PService:
         elif msg.type == "get_nodes":
             have = set(msg.payload.get("have", []))
             self._send_nodes(msg.sender, exclude=have)
+        elif msg.type == "vote":
+            try:
+                from .voting import Vote
+                v = Vote(**dict(msg.payload.get("vote", {})))
+                if v.verify() and v.validator in self.peers or v.verify():
+                    bucket = self.votes.setdefault(v.block_id, [])
+                    if all(x.id != v.id for x in bucket):
+                        bucket.append(v)
+            except (TypeError, ValueError, KeyError):
+                self.invalid_messages += 1
         elif msg.type == "nodes":
             for d in msg.payload.get("nodes", [])[:MAX_NODES_PER_MESSAGE]:
                 try:

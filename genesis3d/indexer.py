@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 from typing import Any, Dict, Iterable, List, Optional
 
 from .edges import EdgeRegistry
@@ -36,7 +37,8 @@ CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
 
 class Indexer:
     def __init__(self, path: str = ":memory:") -> None:
-        self.conn = sqlite3.connect(path)
+        self._lock = threading.RLock()
+        self.conn = sqlite3.connect(path, check_same_thread=False)
         self.conn.executescript(SCHEMA)
         self.conn.commit()
 
@@ -98,6 +100,11 @@ class Indexer:
     # ---- queries ------------------------------------------------------
     def search(self, q: str = "", kind: Optional[str] = None, namespace: Optional[str] = None,
                limit: int = 50, offset: int = 0) -> List[Dict[str, Any]]:
+        with self._lock:
+            return self._search(q, kind, namespace, limit, offset)
+
+    def _search(self, q: str = "", kind: Optional[str] = None, namespace: Optional[str] = None,
+                limit: int = 50, offset: int = 0) -> List[Dict[str, Any]]:
         sql = "SELECT id,x,y,z,kind,proposer,timestamp,content_root,payload FROM nodes WHERE 1=1"
         args: List[Any] = []
         if q:

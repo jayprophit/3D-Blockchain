@@ -47,6 +47,8 @@ GATES = [
     "trust_verdicts",
     "validator_voting",
     "indexer",
+    "socket_transport",
+    "gateway_api",
 ]
 
 
@@ -144,7 +146,9 @@ def check_artifacts() -> dict:
         "genesis3d/channels.py", "genesis3d/identity.py", "genesis3d/services.py", "genesis3d/node.py",
         "genesis3d/merkle.py", "genesis3d/tx.py", "genesis3d/edges.py", "genesis3d/recursive.py",
         "genesis3d/finality.py", "genesis3d/p2p.py", "genesis3d/voting.py", "genesis3d/indexer.py",
-        "tests/test_genesis3d.py", "tests/test_r3.py", "tests/test_r4.py", "explorer/index.html",
+        "genesis3d/transport.py", "genesis3d/gateway.py",
+        "tests/test_genesis3d.py", "tests/test_r3.py", "tests/test_r4.py", "tests/test_r5.py", "explorer/index.html",
+        "docs/reports/CHECKPOINT-R5.md",
         "docs/architecture/CONSENSUS_SPEC.md", "docs/security/INCIDENT-3DP-F001.md",
         "docs/reports/CHECKPOINT-R4.md",
         "docs/architecture/3D_Blockchain_Design_Overview.md",
@@ -192,9 +196,9 @@ def check_cross_platform_api() -> dict:
     """Import every module and exercise the public API without OS-specific calls."""
     try:
         import genesis3d  # noqa: F401
-        from genesis3d import amount, channels, consensus, crypto, economy, graph, identity, nostr, services, sites, storage, node, edges, finality, merkle, p2p, recursive, tx, voting, indexer  # noqa: F401
+        from genesis3d import amount, channels, consensus, crypto, economy, graph, identity, nostr, services, sites, storage, node, edges, finality, merkle, p2p, recursive, tx, voting, indexer, transport, gateway  # noqa: F401
         mods = ["amount", "channels", "consensus", "crypto", "economy", "graph", "identity", "nostr",
-                "services", "sites", "storage", "node", "edges", "finality", "merkle", "p2p", "recursive", "tx", "voting", "indexer"]
+                "services", "sites", "storage", "node", "edges", "finality", "merkle", "p2p", "recursive", "tx", "voting", "indexer", "transport", "gateway"]
         missing = [m for m in mods if not hasattr(genesis3d, m)]
         return {"passed": not missing, "missing_exports": missing, "python": platform.python_version(),
                 "platform": platform.system()}
@@ -221,6 +225,8 @@ def gate_map(results: dict) -> dict:
         "trust_verdicts": group("TestTrustVerdicts"),
         "validator_voting": group("TestValidatorVoting"),
         "indexer": group("TestIndexer"),
+        "socket_transport": group("TestSocketTransportAndVoteGossip"),
+        "gateway_api": group("TestGateway"),
     }
 
 
@@ -252,7 +258,7 @@ def main() -> int:
     art = check_artifacts()
     exp = check_explorer()
     xp = check_cross_platform_api()
-    gm = gate_map(tests) if not args.skip_tests else {k: None for k in ("cryptographic_correctness", "consensus_invariants", "ledger_persistence", "restart_recovery", "state_integrity", "typed_edges", "recursive_manifests", "p2p_sync", "tx_integration", "trust_verdicts", "validator_voting", "indexer")}
+    gm = gate_map(tests) if not args.skip_tests else {k: None for k in ("cryptographic_correctness", "consensus_invariants", "ledger_persistence", "restart_recovery", "state_integrity", "typed_edges", "recursive_manifests", "p2p_sync", "tx_integration", "trust_verdicts", "validator_voting", "indexer", "socket_transport", "gateway_api")}
 
     gates = {
         "unit_tests": (tests["failed"] == 0) if not args.skip_tests else None,
@@ -273,6 +279,8 @@ def main() -> int:
         "trust_verdicts": gm["trust_verdicts"],
         "validator_voting": gm["validator_voting"],
         "indexer": gm["indexer"],
+        "socket_transport": gm["socket_transport"],
+        "gateway_api": gm["gateway_api"],
     }
     failed_gates = [k for k, v in gates.items() if v is False]
 
@@ -309,6 +317,8 @@ def main() -> int:
             "trust_verdicts": "signed TrustVerdict bound to validator + policy + receipt; unauthorised/tampered/wrong-receipt verdicts refused",
             "validator_voting": "ValidatorSet, signed votes, quorum certificates, partition/no-quorum -> no certificate, recovery, verification",
             "indexer": "SQLite indexer: nodes/txs/manifests, search/filter/pagination, consistency check, rebuild, reopen",
+            "socket_transport": "TCP loopback transport: framed signed peer messages, sync, partition/heal, vote gossip + certificate, malformed-frame drop",
+            "gateway_api": "HTTP v1 JSON API: reads, capability-token writes, rate limit, body limit, audit log, server roundtrip",
         },
         "evidence": {"files": manifest, "count": len(manifest)},
         "advisory": [
