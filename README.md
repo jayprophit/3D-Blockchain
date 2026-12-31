@@ -39,6 +39,7 @@ tested, not a production node.
 | `docs/architecture/LAYER_MODEL_48.md` | 48-layer capability taxonomy mapped to 24/11 layers |
 | `docs/architecture/CONSENSUS_SPEC.md` | WP-2b consensus spec: validator set, votes, quorum certificates, fault/liveness assumptions, limits |
 | `docs/security/INCIDENT-3DP-F001.md` | Credential exposure incident: what happened, mitigation, residual risk, owner actions |
+| `docs/reports/CHECKPOINT-R6.md` | R6 report: finality tracker, live explorer, header-only `gh_api_push` (unqualified until rotation) |
 | `docs/reports/CHECKPOINT-R5.md` | R5 report: socket transport + vote gossip, HTTP gateway, incident status, blockers |
 | `docs/reports/CHECKPOINT-R4.md` | R4 report: security remediation, WP-1b/2b/4/5 delivery, investigation positions, blockers |
 | `docs/reports/CHECKPOINT-R3.md` | R3 report: publication, CI, new modules, WP status, next packages |
@@ -63,6 +64,8 @@ tested, not a production node.
 | `genesis3d/finality.py` | Deterministic head selection `(height, branch stake, -id)`, equivocation evidence, finality depth (single-ledger rule, not consensus) |
 | `genesis3d/voting.py` | WP-2b: `ValidatorSet`, signed votes, quorum certificates, verification (bounded agreement prototype; not production consensus) |
 | `genesis3d/transport.py` | WP-3b: TCP loopback transport with length-prefixed signed frames, partitions (cut/heal), accounting |
+| `genesis3d/consensus_finality.py` | WP-2c: certificate-based `FinalityTracker` — conflict rejection per (height, view), depth finality, conflict records |
+| `app/live.html` | Live explorer wired to the HTTP gateway (`/v1/status`, blocks, accounts + proofs, validators, peers, search, tx submit, audit) |
 | `genesis3d/gateway.py` | WP-6: authenticated HTTP JSON API v1 (capability-token writes, rate limit, audit log) + threaded local server |
 | `genesis3d/indexer.py` | WP-5: SQLite indexer (nodes, edges, txs, manifests, services), search/filter/pagination, consistency check, deterministic rebuild |
 | `genesis3d/p2p.py` | Authenticated peer messages, pull-based bounded ledger sync, partition/heal simulation, forged-message rejection |
@@ -79,7 +82,7 @@ tested, not a production node.
 ## Quick start
 
 ```sh
-python3 -m unittest discover -s tests -v      # 58 tests
+python3 -m unittest discover -s tests -v      # 61 tests
 python3 tools/ci_report.py                    # full qualification -> evidence/ci-report.json
 python3 tools/genesis_cli.py demo             # create + populate node-state.json (test assets)
 python3 tools/genesis_cli.py build-app        # regenerate app/index.html control panel

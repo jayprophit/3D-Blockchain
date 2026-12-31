@@ -35,9 +35,12 @@ CAP_ADMIN = "gateway:admin"
 
 class Gateway:
     def __init__(self, node: Any, indexer: Any = None, *, clock: Any = None,
-                 rate_limit: int = 60, rate_window: float = 60.0, audit_limit: int = 1000) -> None:
+                 rate_limit: int = 60, rate_window: float = 60.0, audit_limit: int = 1000,
+                 vset: Any = None, p2p_service: Any = None) -> None:
         self.node = node
         self.indexer = indexer
+        self.vset = vset
+        self.p2p_service = p2p_service
         self.clock = clock or time.time
         self.tokens: Dict[str, CapabilityToken] = {}
         self.rate_limit = rate_limit
@@ -147,6 +150,16 @@ class Gateway:
                 return 200, {"services": [d.to_dict() for d in self.node.services.services()]}
             if resource == "identity":
                 return 200, {"did": self.node.identity.to_dict()}
+            if resource == "validators":
+                if self.vset is None:
+                    raise _HttpError(503, "no validator set attached")
+                return 200, {"members": [{"validator": k, "power": v} for k, v in sorted(self.vset.members.items())],
+                             "quorum_bps": self.vset.quorum_bps, "quorum_power": self.vset.quorum_power,
+                             "total_power": self.vset.total_power}
+            if resource == "peers":
+                if self.p2p_service is None:
+                    raise _HttpError(503, "peer service not attached")
+                return 200, {"peers": [{"pubkey": k, **v} for k, v in self.p2p_service.peers.items()]}
             if resource == "audit":
                 tid, code = self._authorise(headers, CAP_ADMIN, now)
                 if code != 200:
@@ -283,10 +296,22 @@ class GatewayServer:
                 status, payload = gw.handle(method, parsed.path, parse_qs(parsed.query), body, dict(self.headers))
                 raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
                 self.send_response(status)
+                self._cors()
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(raw)))
                 self.end_headers()
                 self.wfile.write(raw)
+
+            def do_OPTIONS(self) -> None:  # noqa: N802
+                self.send_response(204)
+                self._cors()
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def _cors(self) -> None:
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
 
             def do_GET(self) -> None:      # noqa: N802
                 self._do("GET")
