@@ -43,6 +43,10 @@ GATES = [
     "typed_edges",
     "recursive_manifests",
     "p2p_sync",
+    "tx_integration",
+    "trust_verdicts",
+    "validator_voting",
+    "indexer",
 ]
 
 
@@ -139,8 +143,10 @@ def check_artifacts() -> dict:
         "genesis3d/sites.py", "genesis3d/consensus.py", "genesis3d/economy.py", "genesis3d/nostr.py",
         "genesis3d/channels.py", "genesis3d/identity.py", "genesis3d/services.py", "genesis3d/node.py",
         "genesis3d/merkle.py", "genesis3d/tx.py", "genesis3d/edges.py", "genesis3d/recursive.py",
-        "genesis3d/finality.py", "genesis3d/p2p.py",
-        "tests/test_genesis3d.py", "tests/test_r3.py", "explorer/index.html",
+        "genesis3d/finality.py", "genesis3d/p2p.py", "genesis3d/voting.py", "genesis3d/indexer.py",
+        "tests/test_genesis3d.py", "tests/test_r3.py", "tests/test_r4.py", "explorer/index.html",
+        "docs/architecture/CONSENSUS_SPEC.md", "docs/security/INCIDENT-3DP-F001.md",
+        "docs/reports/CHECKPOINT-R4.md",
         "docs/architecture/3D_Blockchain_Design_Overview.md",
         "docs/specifications/GENESIS_MASTER_SPEC.md",
         "docs/research/INTERNET_CENTRALISED_VS_DECENTRALISED.md",
@@ -186,9 +192,9 @@ def check_cross_platform_api() -> dict:
     """Import every module and exercise the public API without OS-specific calls."""
     try:
         import genesis3d  # noqa: F401
-        from genesis3d import amount, channels, consensus, crypto, economy, graph, identity, nostr, services, sites, storage, node, edges, finality, merkle, p2p, recursive, tx  # noqa: F401
+        from genesis3d import amount, channels, consensus, crypto, economy, graph, identity, nostr, services, sites, storage, node, edges, finality, merkle, p2p, recursive, tx, voting, indexer  # noqa: F401
         mods = ["amount", "channels", "consensus", "crypto", "economy", "graph", "identity", "nostr",
-                "services", "sites", "storage", "node", "edges", "finality", "merkle", "p2p", "recursive", "tx"]
+                "services", "sites", "storage", "node", "edges", "finality", "merkle", "p2p", "recursive", "tx", "voting", "indexer"]
         missing = [m for m in mods if not hasattr(genesis3d, m)]
         return {"passed": not missing, "missing_exports": missing, "python": platform.python_version(),
                 "platform": platform.system()}
@@ -211,6 +217,10 @@ def gate_map(results: dict) -> dict:
         "typed_edges": group("TestTypedMultigraphEdges"),
         "recursive_manifests": group("TestRecursiveManifests"),
         "p2p_sync": group("TestP2PSync"),
+        "tx_integration": group("TestTxIntegration"),
+        "trust_verdicts": group("TestTrustVerdicts"),
+        "validator_voting": group("TestValidatorVoting"),
+        "indexer": group("TestIndexer"),
     }
 
 
@@ -242,7 +252,7 @@ def main() -> int:
     art = check_artifacts()
     exp = check_explorer()
     xp = check_cross_platform_api()
-    gm = gate_map(tests) if not args.skip_tests else {k: None for k in ("cryptographic_correctness", "consensus_invariants", "ledger_persistence", "restart_recovery", "state_integrity", "typed_edges", "recursive_manifests", "p2p_sync")}
+    gm = gate_map(tests) if not args.skip_tests else {k: None for k in ("cryptographic_correctness", "consensus_invariants", "ledger_persistence", "restart_recovery", "state_integrity", "typed_edges", "recursive_manifests", "p2p_sync", "tx_integration", "trust_verdicts", "validator_voting", "indexer")}
 
     gates = {
         "unit_tests": (tests["failed"] == 0) if not args.skip_tests else None,
@@ -259,6 +269,10 @@ def main() -> int:
         "typed_edges": gm["typed_edges"],
         "recursive_manifests": gm["recursive_manifests"],
         "p2p_sync": gm["p2p_sync"],
+        "tx_integration": gm["tx_integration"],
+        "trust_verdicts": gm["trust_verdicts"],
+        "validator_voting": gm["validator_voting"],
+        "indexer": gm["indexer"],
     }
     failed_gates = [k for k, v in gates.items() if v is False]
 
@@ -291,6 +305,10 @@ def main() -> int:
             "typed_edges": "3D+ typed multidigraph edge records: parallel pipelines, unlimited degree, revocation/versioning, anchoring",
             "recursive_manifests": "recursive domain manifests: nested manifests, versioning, shared components, cycle rejection",
             "p2p_sync": "authenticated peer messages, 3-node sync, partition/heal recovery, forged-message rejection",
+            "tx_integration": "GenesisNode tx pool, tx-batch node with tx_root/state_root, supply conservation, duplicate/invalid rejection, restart recovery",
+            "trust_verdicts": "signed TrustVerdict bound to validator + policy + receipt; unauthorised/tampered/wrong-receipt verdicts refused",
+            "validator_voting": "ValidatorSet, signed votes, quorum certificates, partition/no-quorum -> no certificate, recovery, verification",
+            "indexer": "SQLite indexer: nodes/txs/manifests, search/filter/pagination, consistency check, rebuild, reopen",
         },
         "evidence": {"files": manifest, "count": len(manifest)},
         "advisory": [

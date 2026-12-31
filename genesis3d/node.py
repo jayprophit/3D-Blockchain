@@ -25,6 +25,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from . import identity as idn
 from . import nostr as nostr_mod
+from . import tx as txm
 from .amount import Amount
 from .channels import InteractionRollup, Receipt, sign_receipt
 from .crypto import hash_obj, new_seed, public_key
@@ -33,6 +34,7 @@ from .graph import BlockNode, Coordinate, Ledger
 from .services import ServiceDescriptor, ServiceRegistry, make_service, publish_service
 from .sites import PageRevision, Site, SiteRegistry
 from .storage import ContentStore
+from .tx import TxError
 
 STATE_VERSION = 1
 DEFAULT_CAP = "1000"
@@ -54,6 +56,13 @@ class GenesisNode:
         self.services = ServiceRegistry()
         self.identity = idn.create_identity(self.secret)
         self.boot_node_id: Optional[str] = None
+        # WP-1b: transaction pool + account state (test assets only)
+        self.accounts = txm.AccountState(network=txm.DEFAULT_NETWORK, operator=public_key(self.secret).hex())
+        self.tx_pool: List[txm.Transaction] = []
+        self._tx_seen: set = set()
+        self.tx_history: List[str] = []
+        self.tx_batches: List[Dict[str, Any]] = []
+        self.max_tx_pool = 1000
 
     # ---- convenience ----------------------------------------------------
     @property
@@ -102,11 +111,69 @@ class GenesisNode:
         self.services.register(d, node.id)
         return d
 
-    def mint_test_tokens(self, to: Optional[str] = None, amount: str = "1000") -> Amount:
-        """Mint GEN on this prototype node (TEST ASSET ONLY — no monetary value)."""
+    def mint_test_tokens(self, to: Optional[str] = None, amount: str = "1000", timestamp: int = 0) -> Amount:
+        """Mint GEN on this prototype node (TEST ASSET ONLY — no monetary value).
+
+        Also records the issuance as a signed protocol `mint` transaction applied to
+        the account state, so supply is traceable and conserved in `accounts`.
+        """
         amt = Amount.parse(amount)
-        self.tokens.mint(NATIVE_ID, to or self.operator, amt, "network")
+        recipient = to or self.operator
+        self.tokens.mint(NATIVE_ID, recipient, amt, "network")
+        mint_tx = txm.sign_transaction(self.secret, "mint", recipient, amt,
+                                       nonce=self.accounts.nonce(self.operator) + 1,
+                                       network=self.accounts.network, timestamp=timestamp,
+                                       data={"purpose": "test-asset emission"})
+        self.accounts.apply(mint_tx)
+        self._tx_seen.add(mint_tx.id)
+        self.tx_history.append(mint_tx.id)
         return amt
+
+    # ---- WP-1b transaction pool -----------------------------------------
+    def submit_tx(self, t: txm.Transaction) -> bool:
+        """Validate and queue a signed transaction (network-bound, nonce-checked at anchor)."""
+        if not t.verify(self.accounts.network):
+            return False
+        if t.id in self._tx_seen or any(p.id == t.id for p in self.tx_pool):
+            return False
+        if len(self.tx_pool) >= self.max_tx_pool:
+            raise NodeError("transaction pool full")
+        self.tx_pool.append(t)
+        return True
+
+    def anchor_txs(self, timestamp: int = 0) -> BlockNode:
+        """Apply the pool atomically per transaction and anchor one `tx-batch` node.
+
+        Invalid transactions are skipped and counted (they never mutate state).
+        The node carries `tx_root` (Merkle root over applied tx ids) and
+        `state_root` (Merkle root over the account state after the batch).
+        """
+        if not self.tx_pool:
+            raise NodeError("no pending transactions")
+        applied: List[txm.Transaction] = []
+        rejected = 0
+        for t in self.tx_pool:
+            try:
+                self.accounts.apply(t)
+                applied.append(t)
+                self._tx_seen.add(t.id)
+                self.tx_history.append(t.id)
+            except TxError:
+                rejected += 1
+                self._tx_seen.add(t.id)     # do not accept the same invalid tx again
+        tx_root = txm.merkle.merkle_root([bytes.fromhex(t.id) for t in applied])
+        state_root = self.accounts.state_root()
+        node = BlockNode.create(
+            Coordinate(self.ledger.next_x(), "txs", "batch"), kind="tx-batch",
+            content_root=tx_root, tx_root=tx_root, state_root=state_root, timestamp=timestamp,
+            payload={"count": len(applied), "rejected": rejected,
+                     "tx_ids": [t.id for t in applied][:64], "network": self.accounts.network},
+            secret=self.secret)
+        self.ledger.add(node)
+        self.tx_batches.append({"node_id": node.id, "applied": len(applied), "rejected": rejected,
+                                "tx_root": tx_root, "state_root": state_root})
+        self.tx_pool = []
+        return node
 
     # ---- views ----------------------------------------------------------
     def status(self) -> Dict[str, Any]:
@@ -126,6 +193,10 @@ class GenesisNode:
             "anchored_batches": len(self.rollup.batches),
             "services": len(self.services.by_id),
             "content_blobs": len(self.store._blobs),
+            "accounts": len(self.accounts.accounts),
+            "tx_pool": len(self.tx_pool),
+            "tx_batches": len(self.tx_batches),
+            "state_root": self.accounts.state_root(),
             "integrity": self.ledger.verify_integrity(),
             "test_assets_only": True,
         }
@@ -200,6 +271,11 @@ class GenesisNode:
             "rollup": self.rollup.to_dict(),
             "identity": self.identity.to_dict(),
             "services": [d.to_dict() for d in self.services.by_id.values()],
+            "accounts": self.accounts.to_dict(),
+            "tx_pool": [t.to_dict() for t in self.tx_pool],
+            "tx_seen": sorted(self._tx_seen),
+            "tx_history": self.tx_history,
+            "tx_batches": self.tx_batches,
         }
 
     @classmethod
@@ -274,6 +350,12 @@ class GenesisNode:
         node.services = ServiceRegistry()
         for sd in st.get("services", []):
             node.services.register(ServiceDescriptor.from_dict(sd))
+        if "accounts" in st:
+            node.accounts = txm.AccountState.from_dict(st["accounts"])
+        node.tx_pool = [txm.Transaction.from_dict(d) for d in st.get("tx_pool", [])]
+        node._tx_seen = set(st.get("tx_seen", []))
+        node.tx_history = list(st.get("tx_history", []))
+        node.tx_batches = list(st.get("tx_batches", []))
         return node
 
     def save(self, path: str) -> None:
