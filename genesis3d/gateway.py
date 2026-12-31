@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
 from .channels import Receipt, TrustVerdict
+from .crypto import hash_obj
 from .identity import CapabilityToken
 from .tx import Transaction, TxError
 
@@ -92,10 +93,25 @@ class Gateway:
             status, payload = e.status, {"error": e.message}
         except Exception as e:  # noqa: BLE001
             status, payload = 500, {"error": f"internal error: {type(e).__name__}"}
-        self.audit.append({"ts": int(now), "method": method.upper(), "path": path, "status": status, "actor": actor})
+        prev = self.audit[-1]["hash"] if self.audit else "0" * 64
+        entry = {"ts": int(now), "method": method.upper(), "path": path, "status": status, "actor": actor, "prev": prev}
+        entry["hash"] = hash_obj(entry)          # tamper-evident hash chain over the audit log
+        self.audit.append(entry)
         if len(self.audit) > self.audit_limit:
             self.audit = self.audit[-self.audit_limit:]
         return status, payload
+
+    def verify_audit(self) -> Tuple[bool, str]:
+        """Recompute the audit hash chain; returns (ok, problem)."""
+        prev = "0" * 64
+        for i, e in enumerate(self.audit):
+            if e.get("prev") != prev:
+                return False, f"entry {i}: broken prev link"
+            body = {k: e[k] for k in ("ts", "method", "path", "status", "actor", "prev")}
+            if hash_obj(body) != e.get("hash"):
+                return False, f"entry {i}: hash mismatch (entry altered)"
+            prev = e["hash"]
+        return True, "ok"
 
     _actor = "anonymous"
 

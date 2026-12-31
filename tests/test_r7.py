@@ -44,11 +44,15 @@ class TestFinalityRulesV2(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("another view", reason)
         self.assertEqual(tr.conflicts[-1]["kind"], "cross-view-conflict")
-        # FIN-005: certificate below the highest certified height is refused (no rollback)
+        # FIN-011: an ancestor certificate arriving late is accepted as evidence, not rollback
         ok, reason = tr.submit(self.cert(self.a.id, 1, 0), self.ledger)
+        self.assertTrue(ok)
+        self.assertEqual(reason, "late ancestor certificate accepted")
+        self.assertIn(self.a.id, tr.late_ancestors)
+        # a non-ancestor block at an already-certified height is a cross-view conflict
+        ok, reason = tr.submit(self.cert(self.a2.id, 1, 1), self.ledger)
         self.assertFalse(ok)
-        self.assertEqual(reason, "certificate below highest certified height rejected")
-        self.assertEqual(tr.conflicts[-1]["kind"], "rollback")
+        self.assertEqual(tr.conflicts[-1]["kind"], "cross-view-conflict")
         # monotonic finalised ids never shrink
         before = list(tr.finalised_ids)
         self.assertIn(self.a.id, before)
@@ -69,8 +73,11 @@ class TestFinalityRulesV2(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(reason, "certificate scope does not match block namespace")
         self.assertEqual(scoped.conflicts[-1]["kind"], "scope-mismatch")
-        ok, reason = scoped.submit(self.cert(self.b.id, 2, 0), self.ledger, scope="app")
-        self.assertTrue(ok)
+        # FIN-010: no caller-supplied scope override; only the tracker's configured scope is authority
+        with self.assertRaises(TypeError):
+            scoped.submit(self.cert(self.b.id, 2, 0), self.ledger, scope="app")  # type: ignore[call-arg]
+        app_tracker = cf.FinalityTracker(self.vset, scope="app")
+        self.assertEqual(app_tracker.submit(self.cert(self.b.id, 2, 0), self.ledger), (True, "accepted"))
 
     def test_persistence_of_certificates_and_conflicts(self):
         tr = cf.FinalityTracker(self.vset, scope="app")

@@ -6,10 +6,12 @@
  ],
  "checklist": {
   "api_and_explorer_functionality": "explorer embedded graph JSON parses & links resolve",
+  "audit_chain": "tamper-evident audit hash chain: prev link + hash, alteration/deletion detection",
   "consensus_invariants": "PoS/DPoS/PoA/PoC/PoH/PoW-lite; graph order/integrity/x-increase",
   "cross_platform_compatibility": "import/API smoke on Python 3.11-3.13, ubuntu/macos/windows in workflow",
   "cryptographic_correctness": "Ed25519, BIP-340 Schnorr vector 0, NIP-01 ids, receipts, DID rotation",
   "dependency_checks": "stdlib-only import scan",
+  "finality_r8": "FIN-010 no scope override, FIN-011 late ancestor vs rollback, FIN-012 restored-state validation against ledger",
   "finality_rules_v2": "cross-view conflict, incompatible ancestry, rollback prevention, scope, persistence of certificates/conflicts",
   "finality_tracker": "certificate finality: accept/duplicate/conflict-rejected, quorum/wrong-set/unknown-block rejection, depth finality",
   "gateway_api": "HTTP v1 JSON API: reads, capability-token writes, rate limit, body limit, audit log, server roundtrip",
@@ -37,7 +39,7 @@
   "python": "3.14.7"
  },
  "evidence": {
-  "count": 62,
+  "count": 65,
   "files": [
    {
     "path": ".github/workflows/ci.yml",
@@ -49,7 +51,7 @@
    },
    {
     "path": "README.md",
-    "sha256": "a4c61db1c63e2628eed0e9d5ec4fe823bc3c16db031d1c777b4721fe596ae8cb"
+    "sha256": "e7ee1ff64bdc88d81df058595a0cabbeda31bc5197c207893dbcba953c0b02a1"
    },
    {
     "path": "app/index.html",
@@ -113,7 +115,11 @@
    },
    {
     "path": "docs/reports/CHECKPOINT-R7.md",
-    "sha256": "4481112bd0a92bed6cc987bebd6e497dfa95c45166d6cecfbadbc1f9b6a644f1"
+    "sha256": "5610d6916bc70e0057588ad9454cba82e85ad18623b1b1ca5b12babfcf31a2f4"
+   },
+   {
+    "path": "docs/reports/CHECKPOINT-R8.md",
+    "sha256": "f5f4a809463cd501cb0a6f960512217f14d1b3244be268430f01cb65e223ca07"
    },
    {
     "path": "docs/research/BLOCKCHAIN_AND_NOSTR.md",
@@ -165,7 +171,7 @@
    },
    {
     "path": "genesis3d/consensus_finality.py",
-    "sha256": "48619e999aea8e75a9fb7c334a719d0c8f39fba7f27d3ecac0df6ce2a9452d94"
+    "sha256": "650884c354a76d70c586cb2e41751262f09943308834cda27ab20ccc10c81d6e"
    },
    {
     "path": "genesis3d/crypto.py",
@@ -185,7 +191,7 @@
    },
    {
     "path": "genesis3d/gateway.py",
-    "sha256": "e953eea2d5bb5ac4d87d9ce6658c2f0df2056b4afe301bdf2b51ed9920fe4b5f"
+    "sha256": "e17bfdd3cbed202bcc18efedba4cf5c1174bda342ea331b9b72085b3514fda7b"
    },
    {
     "path": "genesis3d/graph.py",
@@ -269,7 +275,15 @@
    },
    {
     "path": "tests/test_r7.py",
-    "sha256": "b3f573059b942a6f87f72b449fce6e6aecb2015f7bc45c5825c5f71a8bc452ad"
+    "sha256": "de43b142c83d6a9056a97776b8d218ee0008b638785d57e8c65be643f22e6e55"
+   },
+   {
+    "path": "tests/test_r8.py",
+    "sha256": "2a395bc520674a253b54d1b58b20fea79264db7b24a8599639df21eb9850c885"
+   },
+   {
+    "path": "tools/bench.py",
+    "sha256": "686964a97242a42d4609a2bd997e3adb85a64d1dc141d3b43402ad0fd676db14"
    },
    {
     "path": "tools/build_app.py",
@@ -277,7 +291,7 @@
    },
    {
     "path": "tools/ci_report.py",
-    "sha256": "11027562fdd7f01d0e7ae3cbe8bb0109e7745ce6f7322898ea14cc5bd81a1b8a"
+    "sha256": "47879928da5458f132a5f5351a4fb083ff68936f6d258761228fae2dbb6e821c"
    },
    {
     "path": "tools/genesis_cli.py",
@@ -290,14 +304,16 @@
   ]
  },
  "failed_gates": [],
- "finished_at": "2026-12-30T22:21:08.519210+00:00",
+ "finished_at": "2026-12-30T22:47:24.980235+00:00",
  "gates": {
   "artifact_integrity": true,
+  "audit_chain": true,
   "consensus_invariants": true,
   "cross_platform_api": true,
   "cryptographic_correctness": true,
   "dependency_check": true,
   "explorer_functionality": true,
+  "finality_r8": true,
   "finality_rules_v2": true,
   "finality_tracker": true,
   "gateway_api": true,
@@ -319,11 +335,11 @@
  },
  "git": {
   "branch": "main",
-  "commit": "d52599b0f7153c92643d48cbbaae69104a4b1409"
+  "commit": "3327f85c14f4b9e2794cec83686ec46e37508f15"
  },
  "project": "genesis3d",
  "schema": "genesis3d.ci-report.v1",
- "started_at": "2026-12-30T22:14:53.926098+00:00",
+ "started_at": "2026-12-30T22:42:03.385757+00:00",
  "test_results": [
   {
    "detail": "",
@@ -340,7 +356,7 @@
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.0001,
+   "seconds": 0.0,
    "test": "test_genesis3d.TestAmount.test_rejects_bad_values"
   },
   {
@@ -370,13 +386,13 @@
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.0007,
+   "seconds": 0.0005,
    "test": "test_genesis3d.TestConsensus.test_pos_selection_reward_slash"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.0003,
+   "seconds": 0.0002,
    "test": "test_genesis3d.TestConsensus.test_pow_lite"
   },
   {
@@ -388,344 +404,356 @@
   {
    "detail": "",
    "passed": true,
-   "seconds": 2.0602,
+   "seconds": 1.3827,
    "test": "test_genesis3d.TestCrypto.test_sign_verify"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.3268,
+   "seconds": 0.2242,
    "test": "test_genesis3d.TestEconomy.test_affiliate"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.3303,
+   "seconds": 0.2282,
    "test": "test_genesis3d.TestEconomy.test_amm"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.3277,
+   "seconds": 0.2316,
    "test": "test_genesis3d.TestEconomy.test_fiat_adapter"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.3433,
+   "seconds": 0.2373,
    "test": "test_genesis3d.TestEconomy.test_interaction_rewards"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.3321,
+   "seconds": 0.2281,
    "test": "test_genesis3d.TestEconomy.test_native_and_rewards_mint"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.3101,
+   "seconds": 0.2384,
    "test": "test_genesis3d.TestEconomy.test_tax_fifo"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.3072,
+   "seconds": 0.2276,
    "test": "test_genesis3d.TestEconomy.test_token_factory_and_allowances"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 2.7866,
+   "seconds": 1.8924,
    "test": "test_genesis3d.TestGraph.test_add_queries_and_edges"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.7955,
+   "seconds": 0.5607,
    "test": "test_genesis3d.TestGraph.test_create_verify_and_tamper"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 1.4661,
+   "seconds": 1.0345,
    "test": "test_genesis3d.TestGraph.test_explorer_export"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 2.0472,
+   "seconds": 1.5457,
    "test": "test_genesis3d.TestGraph.test_rejects_bad_nodes"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 7.6336,
+   "seconds": 4.7832,
    "test": "test_genesis3d.TestGraphOrdering.test_causal_order_heights_tips_integrity"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.5855,
+   "seconds": 0.3528,
    "test": "test_genesis3d.TestGraphOrdering.test_tampered_archive_rejected"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 3.0139,
+   "seconds": 1.8963,
    "test": "test_genesis3d.TestIdentity.test_capability_tokens"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 8.3276,
+   "seconds": 6.3296,
    "test": "test_genesis3d.TestIdentity.test_identity_document_rotation_services"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 8.8906,
+   "seconds": 6.7628,
    "test": "test_genesis3d.TestInteractionRollup.test_anchor_batch_rewards_and_duplicate_locks"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 32.6365,
+   "seconds": 31.7553,
    "test": "test_genesis3d.TestInteractionRollup.test_merkle_inclusion_proofs"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.9281,
+   "seconds": 0.7912,
    "test": "test_genesis3d.TestInteractionRollup.test_receipt_sign_verify_domain_separation"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 5.1526,
+   "seconds": 3.8933,
    "test": "test_genesis3d.TestInteractionRollup.test_replay_and_nonce_rules"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 14.7114,
+   "seconds": 11.8719,
    "test": "test_genesis3d.TestNodePersistenceAndIntegration.test_end_to_end_snapshot"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 32.8663,
+   "seconds": 23.4506,
    "test": "test_genesis3d.TestNodePersistenceAndIntegration.test_persistence_and_restart_recovery"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 5.5699,
+   "seconds": 3.5972,
    "test": "test_genesis3d.TestNostrBridge.test_anchor_events_into_ledger"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.5043,
+   "seconds": 0.3234,
    "test": "test_genesis3d.TestNostrBridge.test_bip340_vector0"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.5121,
+   "seconds": 0.3355,
    "test": "test_genesis3d.TestNostrBridge.test_events_sign_verify_tamper"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 2.7498,
+   "seconds": 1.6481,
    "test": "test_genesis3d.TestServicesAndAgentBridge.test_agent_bridge_adapter_receipts"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 7.5164,
+   "seconds": 4.62,
    "test": "test_genesis3d.TestServicesAndAgentBridge.test_publish_discover_and_contracts"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 1.4193,
+   "seconds": 0.8972,
    "test": "test_genesis3d.TestSites.test_content_store"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 6.3222,
+   "seconds": 4.2923,
    "test": "test_genesis3d.TestSites.test_page_revisions_and_anchoring"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 1.5867,
+   "seconds": 1.1776,
    "test": "test_genesis3d.TestSites.test_site_identity_and_resolution"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 3.0915,
+   "seconds": 2.3695,
    "test": "test_genesis3d.TestSites.test_unauthorised_edit_and_transfer"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 5.1935,
+   "seconds": 3.8782,
    "test": "test_r3.TestForkChoice.test_head_selection_equivocation_and_finality"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.0032,
+   "seconds": 0.0017,
    "test": "test_r3.TestMerkle.test_roots_and_proofs"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 16.9054,
+   "seconds": 13.5213,
    "test": "test_r3.TestP2PSync.test_three_node_authenticated_sync_and_partition_recovery"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 6.2146,
+   "seconds": 6.1021,
    "test": "test_r3.TestRecursiveManifests.test_recursive_domains_versions_and_shared_components"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 1.939,
+   "seconds": 1.9408,
    "test": "test_r3.TestTransactions.test_signed_envelope_and_network_binding"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 3.7075,
+   "seconds": 3.7963,
    "test": "test_r3.TestTransactions.test_state_transitions_nonce_atomicity_and_roots"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 19.4124,
+   "seconds": 18.1597,
    "test": "test_r3.TestTypedMultigraphEdges.test_parallel_typed_edges_and_unbounded_degree"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 5.6124,
+   "seconds": 4.6194,
    "test": "test_r3.TestTypedMultigraphEdges.test_revocation_versioning_and_anchoring"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 4.8329,
+   "seconds": 4.1347,
    "test": "test_r4.TestIndexer.test_index_search_pagination_consistency_rebuild_and_reopen"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 4.4288,
+   "seconds": 4.3741,
    "test": "test_r4.TestTrustVerdicts.test_signed_verdicts_bound_to_validator_policy_and_receipt"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 9.1859,
+   "seconds": 8.7522,
    "test": "test_r4.TestTxIntegration.test_pool_batch_state_root_supply_and_restart"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 12.2861,
+   "seconds": 9.5079,
    "test": "test_r4.TestValidatorVoting.test_quorum_certificate_and_verification"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 6.6398,
+   "seconds": 4.678,
    "test": "test_r5.TestGateway.test_http_server_roundtrip"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 6.8013,
+   "seconds": 4.7712,
    "test": "test_r5.TestGateway.test_rate_limit_and_body_limit"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 12.9012,
+   "seconds": 9.6603,
    "test": "test_r5.TestGateway.test_reads_auth_writes_and_audit"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.0057,
+   "seconds": 0.0034,
    "test": "test_r5.TestSocketTransportAndVoteGossip.test_frame_codec_limits"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 23.6981,
+   "seconds": 16.2367,
    "test": "test_r5.TestSocketTransportAndVoteGossip.test_tcp_sync_partition_recovery_and_vote_certificate"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 22.7492,
+   "seconds": 17.3368,
    "test": "test_r6.TestFinalityTracker.test_accept_reject_conflict_and_finality"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 1.6261,
+   "seconds": 1.5763,
    "test": "test_r6.TestGatewayR6.test_validators_peers_and_cors"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 0.0015,
+   "seconds": 0.0008,
    "test": "test_r6.TestLiveExplorerArtifact.test_live_page_uses_gateway_endpoints"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 13.9631,
+   "seconds": 15.1913,
    "test": "test_r7.TestFinalityRulesV2.test_cross_view_conflict_and_rollback_and_ancestry"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 15.5009,
+   "seconds": 14.3946,
    "test": "test_r7.TestFinalityRulesV2.test_incompatible_ancestry_and_scope"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 14.4361,
+   "seconds": 11.1014,
    "test": "test_r7.TestFinalityRulesV2.test_persistence_of_certificates_and_conflicts"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 3.8201,
+   "seconds": 2.787,
    "test": "test_r7.TestGatewaySecurityR7.test_cors_default_policy_and_trusted_origins"
   },
   {
    "detail": "",
    "passed": true,
-   "seconds": 6.8252,
+   "seconds": 4.4633,
    "test": "test_r7.TestGatewaySecurityR7.test_token_revocation_and_admin_index_rebuild"
+  },
+  {
+   "detail": "",
+   "passed": true,
+   "seconds": 1.7927,
+   "test": "test_r8.TestAuditChainR8.test_tamper_evident_audit_chain"
+  },
+  {
+   "detail": "",
+   "passed": true,
+   "seconds": 19.3859,
+   "test": "test_r8.TestFinalityR8.test_late_ancestor_persisted_and_validated_against_ledger"
   }
  ],
  "tests": {
   "failed": 0,
-  "passed": 66,
-  "seconds": 374.14,
-  "total": 66
+  "passed": 68,
+  "seconds": 321.35,
+  "total": 68
  }
 }

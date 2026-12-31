@@ -56,6 +56,7 @@ class FinalityTracker:
     certificates: Dict[Tuple[int, int], VoteCertificate] = field(default_factory=dict)  # (height, view) -> cert
     conflicts: List[Dict[str, Any]] = field(default_factory=list)
     finalised_ids: List[str] = field(default_factory=list)   # monotonic, ordered
+    late_ancestors: List[str] = field(default_factory=list)  # certificates for ancestors that arrived late
 
     # ---- queries ------------------------------------------------------
     def highest_certificate(self) -> Optional[VoteCertificate]:
@@ -75,8 +76,14 @@ class FinalityTracker:
         return False, reason
 
     # ---- submit -------------------------------------------------------
-    def submit(self, cert: VoteCertificate, ledger: Ledger, scope: Optional[str] = None) -> Tuple[bool, str]:
-        """Validate and store a certificate. Returns (accepted, reason)."""
+    def submit(self, cert: VoteCertificate, ledger: Ledger) -> Tuple[bool, str]:
+        """Validate and store a certificate. Returns (accepted, reason).
+
+        FIN-010: there is no caller-supplied scope override — the tracker's configured
+        `scope` is the only authority; certificates cannot claim a different scope.
+        FIN-009: `height` is the global parent-edge chain height (ledger.height); pipeline
+        scope is the namespaced `y` and is checked against the tracker's scope.
+        """
         if not isinstance(cert, VoteCertificate) or not cert.verify(self.vset):
             return False, "invalid certificate"
         if cert.block_id not in ledger.nodes:
@@ -84,7 +91,7 @@ class FinalityTracker:
         node = ledger.nodes[cert.block_id]
         if ledger.height(cert.block_id) != cert.height:
             return False, "certificate height does not match ledger"
-        cert_scope = scope if scope is not None else self.scope
+        cert_scope = self.scope
         if cert_scope not in ("", "*") and node.coordinate.y != cert_scope:
             return self._reject(cert, "scope-mismatch", "certificate scope does not match block namespace")
         key = (cert.height, cert.view)
@@ -102,9 +109,15 @@ class FinalityTracker:
                 return self._reject(cert, "cross-view-conflict",
                                     "conflicting certificate in another view rejected",
                                     {"kept": kept.block_id, "kept_view": kept.view})
-        # FIN-005: rollback prevention — no certificate below the highest certified height
+        # FIN-005/FIN-011: below the highest certified height — accept only as late-arriving
+        # ancestor evidence (block IS an ancestor of the certified head), otherwise rollback.
         top = self.highest_certificate()
         if top is not None and cert.height < top.height:
+            if _is_ancestor(ledger, cert.block_id, top.block_id):
+                self.certificates[key] = cert
+                if cert.block_id not in self.late_ancestors:
+                    self.late_ancestors.append(cert.block_id)
+                return True, "late ancestor certificate accepted"
             return self._reject(cert, "rollback", "certificate below highest certified height rejected",
                                 {"highest": top.height, "kept": top.block_id})
         # FIN-002: ancestry compatibility with already certified blocks
@@ -162,13 +175,34 @@ class FinalityTracker:
                 "finalised_ids": list(self.finalised_ids), "depth": depth,
                 "note": "depth = confirmation depth, not irreversible protocol finality"}
 
+    def validate(self, ledger: Ledger) -> Tuple[bool, List[str]]:
+        """FIN-012: validate restored finality state against the authoritative ledger."""
+        problems: List[str] = []
+        for c in self.certificates.values():
+            if not c.verify(self.vset):
+                problems.append(f"certificate {c.block_id[:12]}… invalid signature set")
+            if c.block_id not in ledger.nodes:
+                problems.append(f"certified block {c.block_id[:12]}… missing from ledger")
+            elif ledger.height(c.block_id) != c.height:
+                problems.append(f"certificate height mismatch for {c.block_id[:12]}…")
+        for nid in self.finalised_ids:
+            if nid not in ledger.nodes:
+                problems.append(f"finalised id {nid[:12]}… missing from ledger")
+        top = self.highest_certificate()
+        if top is not None and top.block_id in ledger.nodes:
+            for nid in self.finalised_ids:
+                if nid in ledger.nodes and not _is_ancestor(ledger, nid, top.block_id):
+                    problems.append(f"finalised id {nid[:12]}… not an ancestor of certified head")
+        return (not problems), problems
+
     # ---- persistence --------------------------------------------------
     def to_dict(self) -> Dict[str, Any]:
         return {"vset": self.vset.to_dict(), "scope": self.scope,
                 "certificates": [{"height": c.height, "view": c.view, "block_id": c.block_id,
                                   "weight": c.weight, "votes": [v.__dict__ for v in c.votes]}
                                  for c in self.certificates.values()],
-                "conflicts": list(self.conflicts), "finalised_ids": list(self.finalised_ids)}
+                "conflicts": list(self.conflicts), "finalised_ids": list(self.finalised_ids),
+                "late_ancestors": list(self.late_ancestors)}
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> "FinalityTracker":
@@ -180,4 +214,5 @@ class FinalityTracker:
             tr.certificates[(cert.height, cert.view)] = cert
         tr.conflicts = list(d.get("conflicts", []))
         tr.finalised_ids = list(d.get("finalised_ids", []))
+        tr.late_ancestors = list(d.get("late_ancestors", []))
         return tr
