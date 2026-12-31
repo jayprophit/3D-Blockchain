@@ -51,6 +51,8 @@ GATES = [
     "gateway_api",
     "finality_tracker",
     "live_explorer",
+    "finality_rules_v2",
+    "gateway_security",
 ]
 
 
@@ -149,9 +151,9 @@ def check_artifacts() -> dict:
         "genesis3d/merkle.py", "genesis3d/tx.py", "genesis3d/edges.py", "genesis3d/recursive.py",
         "genesis3d/finality.py", "genesis3d/p2p.py", "genesis3d/voting.py", "genesis3d/indexer.py",
         "genesis3d/transport.py", "genesis3d/gateway.py", "genesis3d/consensus_finality.py",
-        "tests/test_genesis3d.py", "tests/test_r3.py", "tests/test_r4.py", "tests/test_r5.py", "tests/test_r6.py",
+        "tests/test_genesis3d.py", "tests/test_r3.py", "tests/test_r4.py", "tests/test_r5.py", "tests/test_r6.py", "tests/test_r7.py",
         "explorer/index.html", "app/live.html",
-        "docs/reports/CHECKPOINT-R5.md", "docs/reports/CHECKPOINT-R6.md",
+        "docs/reports/CHECKPOINT-R5.md", "docs/reports/CHECKPOINT-R6.md", "docs/reports/CHECKPOINT-R7.md",
         "docs/architecture/CONSENSUS_SPEC.md", "docs/security/INCIDENT-3DP-F001.md",
         "docs/reports/CHECKPOINT-R4.md",
         "docs/architecture/3D_Blockchain_Design_Overview.md",
@@ -232,6 +234,8 @@ def gate_map(results: dict) -> dict:
         "gateway_api": group("TestGateway"),
         "finality_tracker": group("TestFinalityTracker"),
         "live_explorer": group("TestLiveExplorerArtifact") and group("TestGatewayR6"),
+        "finality_rules_v2": group("TestFinalityRulesV2"),
+        "gateway_security": group("TestGatewaySecurityR7"),
     }
 
 
@@ -263,7 +267,7 @@ def main() -> int:
     art = check_artifacts()
     exp = check_explorer()
     xp = check_cross_platform_api()
-    gm = gate_map(tests) if not args.skip_tests else {k: None for k in ("cryptographic_correctness", "consensus_invariants", "ledger_persistence", "restart_recovery", "state_integrity", "typed_edges", "recursive_manifests", "p2p_sync", "tx_integration", "trust_verdicts", "validator_voting", "indexer", "socket_transport", "gateway_api", "finality_tracker", "live_explorer")}
+    gm = gate_map(tests) if not args.skip_tests else {k: None for k in ("cryptographic_correctness", "consensus_invariants", "ledger_persistence", "restart_recovery", "state_integrity", "typed_edges", "recursive_manifests", "p2p_sync", "tx_integration", "trust_verdicts", "validator_voting", "indexer", "socket_transport", "gateway_api", "finality_tracker", "live_explorer", "finality_rules_v2", "gateway_security")}
 
     gates = {
         "unit_tests": (tests["failed"] == 0) if not args.skip_tests else None,
@@ -288,6 +292,8 @@ def main() -> int:
         "gateway_api": gm["gateway_api"],
         "finality_tracker": gm["finality_tracker"],
         "live_explorer": gm["live_explorer"],
+        "finality_rules_v2": gm["finality_rules_v2"],
+        "gateway_security": gm["gateway_security"],
     }
     failed_gates = [k for k, v in gates.items() if v is False]
 
@@ -328,6 +334,8 @@ def main() -> int:
             "gateway_api": "HTTP v1 JSON API: reads, capability-token writes, rate limit, body limit, audit log, server roundtrip",
             "finality_tracker": "certificate finality: accept/duplicate/conflict-rejected, quorum/wrong-set/unknown-block rejection, depth finality",
             "live_explorer": "gateway validators/peers endpoints + CORS preflight; app/live.html wired to /v1 endpoints via fetch",
+            "finality_rules_v2": "cross-view conflict, incompatible ancestry, rollback prevention, scope, persistence of certificates/conflicts",
+            "gateway_security": "CORS policy (loopback default, explicit allow-list, preflight refusal), token revocation, admin index rebuild, indexer_consistent",
         },
         "evidence": {"files": manifest, "count": len(manifest)},
         "advisory": [

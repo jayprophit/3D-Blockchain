@@ -86,13 +86,13 @@ class TestGatewayR6(unittest.TestCase):
         self.net.stop()
 
     def test_validators_peers_and_cors(self):
-        srv = gw.GatewayServer(self.gw, "127.0.0.1", 0)
+        srv = gw.GatewayServer(self.gw, "127.0.0.1", 0, allowed_origins=["*"])
         port = srv.start()
         try:
             base = f"http://127.0.0.1:{port}"
-            with urlopen(base + "/v1/validators", timeout=5) as r:
+            with urlopen(Request(base + "/v1/validators", headers={"Origin": "http://localhost"}), timeout=5) as r:
                 d = json.loads(r.read())
-                self.assertEqual(r.headers.get("Access-Control-Allow-Origin"), "*")
+                self.assertEqual(r.headers.get("Access-Control-Allow-Origin"), "*")   # dev policy: wildcard
             self.assertEqual(d["total_power"], 3)
             self.assertEqual(d["quorum_power"], 3)   # > 2/3 of 3 = 3 (strict)
             self.assertEqual(d["quorum_bps"], 6667)

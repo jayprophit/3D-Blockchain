@@ -39,6 +39,7 @@ tested, not a production node.
 | `docs/architecture/LAYER_MODEL_48.md` | 48-layer capability taxonomy mapped to 24/11 layers |
 | `docs/architecture/CONSENSUS_SPEC.md` | WP-2b consensus spec: validator set, votes, quorum certificates, fault/liveness assumptions, limits |
 | `docs/security/INCIDENT-3DP-F001.md` | Credential exposure incident: what happened, mitigation, residual risk, owner actions |
+| `docs/reports/CHECKPOINT-R7.md` | R7 report: hardened `gh_api_push` (expected-base, deletion safety, read-back), finality rules v2 (FIN-001/002/005/006/007), gateway CORS policy + revocation + admin rebuild |
 | `docs/reports/CHECKPOINT-R6.md` | R6 report: finality tracker, live explorer, header-only `gh_api_push` (unqualified until rotation) |
 | `docs/reports/CHECKPOINT-R5.md` | R5 report: socket transport + vote gossip, HTTP gateway, incident status, blockers |
 | `docs/reports/CHECKPOINT-R4.md` | R4 report: security remediation, WP-1b/2b/4/5 delivery, investigation positions, blockers |
@@ -82,7 +83,7 @@ tested, not a production node.
 ## Quick start
 
 ```sh
-python3 -m unittest discover -s tests -v      # 61 tests
+python3 -m unittest discover -s tests -v      # 66 tests
 python3 tools/ci_report.py                    # full qualification -> evidence/ci-report.json
 python3 tools/genesis_cli.py demo             # create + populate node-state.json (test assets)
 python3 tools/genesis_cli.py build-app        # regenerate app/index.html control panel

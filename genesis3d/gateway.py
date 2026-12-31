@@ -55,6 +55,10 @@ class Gateway:
             raise ValueError("invalid capability token")
         self.tokens[token.id] = token
 
+    def revoke_token(self, token_id: str) -> bool:
+        """Revoke a capability token (takes effect immediately)."""
+        return self.tokens.pop(token_id, None) is not None
+
     def _authorise(self, headers: Dict[str, str], capability: str, now: float) -> Tuple[Optional[str], int]:
         auth = headers.get("authorization") or headers.get("Authorization") or ""
         if not auth.startswith("Bearer "):
@@ -109,7 +113,10 @@ class Gateway:
 
         if method == "GET":
             if resource == "status":
-                return 200, self.node.status()
+                st = dict(self.node.status())
+                if self.indexer is not None:
+                    st["indexer_consistent"] = self.indexer.consistency(self.node.ledger)
+                return 200, st
             if resource == "state-root":
                 return 200, {"state_root": self.node.accounts.state_root(), "network": self.node.accounts.network}
             if resource == "blocks":
@@ -195,6 +202,15 @@ class Gateway:
                     raise _HttpError(409, f"cannot anchor: {e}")
                 return 200, {"node_id": node.id, "tx_root": node.tx_root, "state_root": node.state_root,
                              "count": node.payload["count"], "rejected": node.payload["rejected"]}
+            if resource == "index" and len(parts) == 3 and parts[2] == "rebuild":
+                tid, code = self._authorise(headers, CAP_ADMIN, now)
+                if code != 200:
+                    raise _HttpError(code, "unauthorised")
+                self._actor = tid or "?"
+                if self.indexer is None:
+                    raise _HttpError(503, "indexer not attached")
+                n = self.indexer.rebuild(self.node.ledger)
+                return 200, {"rebuilt": n, "consistent": self.indexer.consistency(self.node.ledger)}
             if resource == "receipts" and len(parts) == 3 and parts[2] == "anchor":
                 tid, code = self._authorise(headers, CAP_ANCHOR, now)
                 if code != 200:
@@ -282,8 +298,21 @@ class _HttpError(Exception):
 class GatewayServer:
     """Threaded HTTP server wrapper for local/controlled-network use."""
 
-    def __init__(self, gateway: Gateway, host: str = "127.0.0.1", port: int = 0) -> None:
+    def __init__(self, gateway: Gateway, host: str = "127.0.0.1", port: int = 0,
+                 allowed_origins: Optional[List[str]] = None) -> None:
+        """allowed_origins: None = loopback origins only (default); ["*"] = any (development only);
+        otherwise an explicit list of trusted origins."""
         gw = gateway
+        policy = allowed_origins
+
+        def origin_allowed(origin: str) -> bool:
+            if not origin:
+                return False
+            if policy == ["*"] or policy == ["*", ] or (isinstance(policy, list) and "*" in policy):
+                return True
+            if policy is None:
+                return origin.startswith("http://127.0.0.1") or origin.startswith("http://localhost")
+            return origin in policy
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args: Any) -> None:  # silence
@@ -303,13 +332,24 @@ class GatewayServer:
                 self.wfile.write(raw)
 
             def do_OPTIONS(self) -> None:  # noqa: N802
-                self.send_response(204)
-                self._cors()
+                origin = self.headers.get("Origin") or ""
+                if origin_allowed(origin):
+                    self.send_response(204)
+                    self._cors()
+                else:
+                    self.send_response(403)
                 self.send_header("Content-Length", "0")
                 self.end_headers()
 
             def _cors(self) -> None:
-                self.send_header("Access-Control-Allow-Origin", "*")
+                origin = self.headers.get("Origin") or ""
+                if not origin_allowed(origin):
+                    return
+                if policy is not None and "*" in policy:
+                    self.send_header("Access-Control-Allow-Origin", "*")
+                else:
+                    self.send_header("Access-Control-Allow-Origin", origin)
+                    self.send_header("Vary", "Origin")
                 self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
                 self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
 
